@@ -1,6 +1,6 @@
 #include "impact_animation.h"
 
-enum { IMPACT_FRAMES = 6, IMPACT_FRAME_TICKS = 2 };
+enum { IMPACT_FRAME_TICKS = 2 };
 
 void impact_clear(ImpactAnimation *slots) {
     FightU8 i;

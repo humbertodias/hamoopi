@@ -338,6 +338,25 @@ static void test_configured_match(void) {
     assert(match.winner == 1);
 }
 
+static void test_input_history_wrap(void) {
+    static const FightU16 keys[] = {FIGHT_LEFT, FIGHT_DOWN, FIGHT_RIGHT};
+    static const FightU8 directions[] = {4, 2, 6};
+    MatchState match;
+    Fighter a, b;
+    FightInputRead input;
+    int i, slot;
+
+    match_start(&match, &match_best_of_three, &a, &b, &ryu_moveset, &tpl_moveset);
+    start_fight(&match);
+    for (i = 0; i < 20; i++) {
+        match_step(&match, keys[i % 3], 0, 1);
+    }
+    for (slot = 1; slot <= SPECIAL_INPUT_SLOTS; slot++) {
+        match_read_input(&match, 0, (FightU8)slot, &input);
+        assert(input.direction == directions[(20 - slot) % 3] && input.button == 0);
+    }
+}
+
 int main(void) {
     const MatchRules short_result = {300, 300, 3};
 
@@ -345,6 +364,7 @@ int main(void) {
     test_best_of_three(&short_result);
     test_timeout_and_draws();
     test_combat_read();
+    test_input_history_wrap();
     test_shared_presentation();
     test_configured_match();
     test_match_settings();

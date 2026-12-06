@@ -13,8 +13,9 @@
 #include "rom_roster.h"
 #include "selection.h"
 #include "platform_snes.h"
+#include "video_art.h"
 
-enum { PLAYER_COUNT = 2 };
+enum { PLAYER_COUNT = 2, MAX_MATCH_TICKS_PER_FRAME = 2 };
 
 #define ACCEPT (KEY_A | KEY_B | KEY_X | KEY_Y | KEY_L | KEY_R | KEY_START)
 
@@ -61,6 +62,7 @@ static void place_portrait(u8 i)
     portrait->y = 51;
     portrait->flipped = i;
     portrait->visible = 1;
+    video_sprites_changed(1);
 }
 
 static u8 select_input(u16 pad)
@@ -79,8 +81,8 @@ static void draw_selection(const Selection *selection)
     video_clear_row(24);
     video_text(1, 17, console_fighter_names[selected[0]], TEXT_BLUE);
     video_text(17, 17, console_fighter_names[selected[1]], TEXT_RED);
-    video_text(slots[selected[0]], 19, selection->locked[0] ? "*" : "1", TEXT_BLUE);
-    video_text(slots[selected[1]], 24, selection->locked[1] ? "*" : "2", TEXT_RED);
+    video_icon(slots[selected[0]], 19, selection->locked[0] ? UI_SELECT_LOCK_A : UI_SELECT_CURSOR_A, TEXT_BLUE, 0);
+    video_icon(slots[selected[1]], 24, selection->locked[1] ? UI_SELECT_LOCK_B : UI_SELECT_CURSOR_B, TEXT_RED, 0);
 }
 
 static void draw_stage(u8 slot)
@@ -89,7 +91,7 @@ static void draw_stage(u8 slot)
     for (i = 0; i < CONSOLE_STAGE_COUNT; i++) {
         video_clear_row(stage_map[i][1]);
     }
-    video_text(stage_map[slot][0], stage_map[slot][1], "+", TEXT_YELLOW);
+    video_icon(stage_map[slot][0], stage_map[slot][1], UI_STAGE_MARK, TEXT_YELLOW, 0);
     video_clear_row(23);
     video_center(23, console_stage_names[slot], TEXT_YELLOW);
 }
@@ -241,40 +243,36 @@ static void show_versus(void)
 static void place_fighters(void)
 {
     s16 camera = combat_camera_follow(reading[0].x, reading[1].x, setup.arena->width, SCREEN_W);
-    u8 i;
-
     fight_view_set_camera(camera);
     video_scroll(camera);
-    for (i = 0; i < PLAYER_COUNT; i++) {
-        fight_view_place(i, &reading[i]);
-    }
+    fight_view_place(0, &reading[0]);
+    fight_view_place(1, &reading[1]);
     hit_spark_place(camera);
 }
 
-static void draw_hud(u16 seconds, u8 refresh)
+static void draw_hud(u16 ticks, u8 refresh)
 {
     static s16 last_life[2], last_red[2], last_special[2];
-    static u16 last_seconds;
+    static u16 second_boundary;
     static u8 last_wins[2];
     char digits[3];
     char stock[2];
-    char wins[4];
-
-    u8 i;
+    u8 i, pip;
     const FighterRead *fighter;
 
-    if (refresh || seconds != last_seconds) {
+    if (refresh || ticks < second_boundary) {
+        u16 seconds = ticks / MATCH_TICKS_PER_SECOND;
         digits[0] = '0' + seconds / 10;
         digits[1] = '0' + seconds % 10;
         digits[2] = 0;
         video_text(15, 1, digits, TEXT_WHITE);
-        last_seconds = seconds;
+        second_boundary = seconds * MATCH_TICKS_PER_SECOND;
     }
     stock[1] = 0;
     for (i = 0; i < PLAYER_COUNT; i++) {
         fighter = &reading[i];
         if (refresh || fighter->energy != last_life[i] || fighter->red_energy != last_red[i]) {
-            video_meter(i ? 18 : 1, 1, fighter->energy, fighter->red_energy, METER_LIFE, 13, !i);
+            video_meter(i ? 18 : 3, 1, fighter->energy, fighter->red_energy, METER_LIFE, 11, !i);
             last_life[i] = fighter->energy;
             last_red[i] = fighter->red_energy;
         }
@@ -285,11 +283,10 @@ static void draw_hud(u16 seconds, u8 refresh)
             last_special[i] = fighter->special;
         }
         if (refresh || match.wins[i] != last_wins[i]) {
-            wins[0] = match.wins[i] >= 1 ? '*' : ' ';
-            wins[1] = match.wins[i] >= 2 ? '*' : ' ';
-            wins[2] = match.wins[i] >= 3 ? '*' : ' ';
-            wins[3] = 0;
-            video_text(i ? 28 : 1, 3, wins, TEXT_YELLOW);
+            for (pip = 0; pip < round_wins_needed(rules.round_limit); pip++) {
+                video_icon(i ? 30 - pip : 1 + pip, 3,
+                           pip < match.wins[i] ? UI_PIP_WIN : UI_PIP_EMPTY, TEXT_YELLOW, i);
+            }
             last_wins[i] = match.wins[i];
         }
     }
@@ -351,21 +348,31 @@ static void show_debug(void)
 static void draw_input(u8 player, u16 input)
 {
     static const char buttons[] = "YXLBAR";
-    char label[FIGHT_ATTACK_COUNT + 3];
+    const u16 directions = FIGHT_LEFT | FIGHT_RIGHT | FIGHT_UP | FIGHT_DOWN;
+    u16 changed = shown_input[player] ^ input;
+    u8 x = player ? 24 : 0;
+    u8 color = player ? TEXT_RED : TEXT_BLUE;
+    char label[2];
     u8 i, direction;
 
-    if (shown_input[player] == input) {
+    if (!changed) {
         return;
     }
     shown_input[player] = input;
-    direction = fight_input_direction(input);
-    label[0] = direction ? '0' + direction : '-';
-    label[1] = ' ';
-    for (i = 0; i < FIGHT_ATTACK_COUNT; i++) {
-        label[i + 2] = input & fight_attack_buttons[i] ? buttons[i] : '-';
+    label[1] = 0;
+    if (changed & directions) {
+        direction = fight_input_direction(input);
+        label[0] = direction ? '0' + direction : '-';
+        video_text(x, 24, label, color);
     }
-    label[FIGHT_ATTACK_COUNT + 2] = 0;
-    video_text(player ? 24 : 0, 24, label, player ? TEXT_RED : TEXT_BLUE);
+    if (changed & ~directions) {
+        for (i = 0; i < FIGHT_ATTACK_COUNT; i++) {
+            if (changed & fight_attack_buttons[i]) {
+                label[0] = input & fight_attack_buttons[i] ? buttons[i] : '-';
+                video_text(x + i + 2, 24, label, color);
+            }
+        }
+    }
 }
 
 static void reset_round_view(void)
@@ -375,7 +382,7 @@ static void reset_round_view(void)
     bodies[1].visible = 1;
     place_fighters();
     video_clear_row(19);
-    draw_hud(match.clock / MATCH_TICKS_PER_SECOND, 1);
+    draw_hud(match.clock, 1);
 }
 
 static void draw_announce(void)
@@ -406,6 +413,7 @@ static void draw_announce(void)
 static void play_match(void)
 {
     u16 pad_a, pad_b, pressed, last_blank, elapsed, now, input_a, input_b;
+    u16 previous_a = 0, previous_b = 0;
     MatchPhase previous_phase;
     MatchResultAction action;
     FightU8 events;
@@ -413,9 +421,14 @@ static void play_match(void)
 
     debug_page = 0;
     banner_shown = MATCH_BANNER_NONE;
-    shown_input[0] = shown_input[1] = 0xffff;
+    shown_input[0] = shown_input[1] = 0;
     setup.arena = &console_stage_arenas[selected_stage];
     video_scene(stages[selected_stage], (setup.arena->width - SCREEN_W) / 2);
+    video_hud_portraits(selected[0], selected[1]);
+    video_icon(2, 1, UI_BAR_CAP, METER_LIFE, 0);
+    video_icon(14, 1, UI_BAR_CAP, METER_LIFE, 1);
+    video_icon(17, 1, UI_BAR_CAP, METER_LIFE, 0);
+    video_icon(29, 1, UI_BAR_CAP, METER_LIFE, 1);
     video_bodies(&bodies[0], &bodies[1]);
     video_effects(shots, sparks, shadows);
     hit_spark_init(sparks);
@@ -423,6 +436,8 @@ static void play_match(void)
     fight_view_bind(1, console_fighter_kind(selected[1]), &bodies[1], &shots[1], &shadows[1]);
     video_text(1, 2, console_fighter_names[selected[0]], TEXT_BLUE);
     video_text(17, 2, console_fighter_names[selected[1]], TEXT_RED);
+    video_text(0, 24, "- ------", TEXT_BLUE);
+    video_text(24, 24, "- ------", TEXT_RED);
     rules = match_best_of_three;
     match_settings_apply(&settings, &rules, &setup);
     console_fighter_moveset(selected[0], &selected_moves[0]);
@@ -469,7 +484,20 @@ static void play_match(void)
         previous_phase = match.phase;
         input_a = platform_snes_combat_input(pad_a);
         input_b = platform_snes_combat_input(pad_b);
-        events = match_step_read(&match, input_a, input_b, elapsed, reading);
+        events = 0;
+        if (elapsed) {
+            /* The renderer can miss a VBlank. Advance the skipped simulation
+               tick with the input we had then, and draw the latest state once. */
+            if (elapsed >= MAX_MATCH_TICKS_PER_FRAME) {
+                events = match_step(&match, previous_a, previous_b, 1);
+            }
+            events |= match_step(&match, input_a, input_b, 1);
+            if (events) {
+                match_read_fighters(&match, reading);
+            }
+        }
+        previous_a = input_a;
+        previous_b = input_b;
         if (events & MATCH_ROUND_STARTED) {
             reset_round_view();
             last_blank = platform_snes_ticks();
@@ -485,7 +513,7 @@ static void play_match(void)
         draw_input(0, input_a);
         draw_input(1, input_b);
         if (previous_phase == MATCH_ACTIVE) {
-            draw_hud(match.clock / MATCH_TICKS_PER_SECOND, 0);
+            draw_hud(match.clock, 0);
         }
         show_debug();
         video_present();

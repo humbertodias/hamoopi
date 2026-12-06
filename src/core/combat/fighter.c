@@ -24,16 +24,20 @@ static const FightBox *find_box(const FightBox *boxes, FightU16 count, FightU16 
     return 0;
 }
 
-const FightMove *fighter_find_move(const FightMoveset *moveset, FightU16 id) {
-    const FightMove *table = moveset->moves;
-    FightU16 count = moveset->move_count;
+static FightU16 find_move_index(const FightMoveset *moveset, FightU16 id) {
+    const FightMove *move = moveset->moves;
     FightU16 i;
-    for (i = 0; i < count; i++) {
-        if (table[i].state == id) {
-            return &table[i];
+    for (i = 0; i < moveset->move_count; i++, move++) {
+        if (move->state == id) {
+            break;
         }
     }
-    return 0;
+    return i;
+}
+
+const FightMove *fighter_find_move(const FightMoveset *moveset, FightU16 id) {
+    FightU16 index = find_move_index(moveset, id);
+    return index < moveset->move_count ? &moveset->moves[index] : 0;
 }
 
 const FightMove *fighter_move(const FightMoveset *moveset, FightU16 id) {
@@ -58,8 +62,10 @@ const FightBox *fighter_projectile_box(const Fighter *fighter) {
     return find_box(data->boxes, data->box_count, 701, (FightU8)fighter->ball_frame);
 }
 
-static const FightMove *find_move(const Fighter *fighter, FightU16 id) {
-    return fighter_move(fighter->moveset, id);
+static void select_move(Fighter *fighter, FightU16 id) {
+    FightU16 index = find_move_index(fighter->moveset, id);
+    fighter->move_index = index < fighter->moveset->move_count ? index : 0;
+    fighter->move = &fighter->moveset->moves[fighter->move_index];
 }
 
 const FightMoveSettings *fighter_state_settings(const Fighter *fighter, FightU16 state) {
@@ -140,7 +146,7 @@ static void apply_frame_settings(Fighter *fighter) {
 
 static void enter(Fighter *fighter, FightU16 id) {
     const FightMoveSettings *settings;
-    fighter->move = find_move(fighter, id);
+    select_move(fighter, id);
     if (fighter->moveset->profile && fighter->move->state != id) {
         id = fighter->move->state;
     }
@@ -213,18 +219,11 @@ static int crouching_ready(const Fighter *fighter) {
 }
 
 static void push_slot(Fighter *fighter, int dir, int button) {
-    int i;
-    for (i = 16; i >= 2; i--) {
-        fighter->dir_slot[i] = fighter->dir_slot[i - 1];
-        fighter->bt_slot[i] = fighter->bt_slot[i - 1];
-        fighter->age_slot[i] = fighter->age_slot[i - 1];
-    }
-    fighter->dir_slot[1] = (FightS16)dir;
-    fighter->bt_slot[1] = (FightS16)button;
-    fighter->age_slot[1] = fighter->since_slot;
-    if (fighter->age_slot[1] > 999) {
-        fighter->age_slot[1] = 999;
-    }
+    FightU8 index = (fighter->input_head - 1) & (SPECIAL_INPUT_SLOTS - 1);
+    fighter->input_head = index;
+    fighter->dir_slot[index] = (FightS16)dir;
+    fighter->bt_slot[index] = (FightS16)button;
+    fighter->age_slot[index] = fighter->since_slot > 999 ? 999 : fighter->since_slot;
     fighter->since_slot = 0;
 }
 
@@ -256,15 +255,16 @@ static int motion_ready(const Fighter *fighter, const int *pattern, int count, i
         return 0;
     }
     for (i = 0; i < count; i++) {
-        slots[i].direction = fighter->dir_slot[i + 1];
-        slots[i].button = fighter->bt_slot[i + 1];
-        slots[i].age = fighter->age_slot[i + 1];
+        FightU8 index = (fighter->input_head + i) & (SPECIAL_INPUT_SLOTS - 1);
+        slots[i].direction = fighter->dir_slot[index];
+        slots[i].button = fighter->bt_slot[index];
+        slots[i].age = fighter->age_slot[index];
     }
     if (!special_input_matches(slots, pattern, count, fighter->lado, configured) ||
         !special_input_in_window(slots, count, 0)) {
         return 0;
     }
-    return special_input_strength(fighter->bt_slot[1]);
+    return special_input_strength(fighter->bt_slot[fighter->input_head]);
 }
 
 /* Arm the projectile during the windup. Its position comes from the release pose. */
@@ -314,7 +314,8 @@ static void read_special(Fighter *fighter, FightU16 pressed) {
     int tier;
 
     if (profile || specials) {
-        if (pressed) {
+        /* A direction entry with no attack button cannot complete a command. */
+        if (fighter->bt_slot[fighter->input_head]) {
             read_configured_special(fighter, profile ? profile->commands : specials->commands,
                                     profile ? profile->command_count : specials->command_count);
         }
@@ -411,10 +412,11 @@ static void enter_air(Fighter *fighter, FightU16 id) {
 }
 
 static void read_controls(Fighter *fighter, FightU16 joy, FightU16 pressed, FightU16 released, FightS16 mid, FightS16 other_x) {
-    FightS16 gap = (FightS16)(fighter->x - other_x);
-    if (gap < 0) {
-        gap = (FightS16)(-gap);
+    if (fighter->state == 100 && !joy &&
+        (fighter->lado > 0 ? fighter->x <= mid : fighter->x >= mid)) {
+        return;
     }
+    int button = pressed ? fight_input_first_attack(pressed) : 0;
 
     if (fighter->moveset->profile) {
         FightU16 back = fighter->lado > 0 ? FIGHT_LEFT : FIGHT_RIGHT;
@@ -422,13 +424,16 @@ static void read_controls(Fighter *fighter, FightU16 joy, FightU16 pressed, Figh
             enter(fighter, joy & FIGHT_DOWN ? 200 : 100);
         }
         if ((fighter->state == 100 || fighter->state == 410 || fighter->state == 420) &&
-            (joy & FIGHT_DOWN) && fight_input_first_attack(pressed)) {
+            (joy & FIGHT_DOWN) && button) {
             enter(fighter, 601);
         }
     }
 
-    if (pressed) {
-        int button = fight_input_first_attack(pressed);
+    if (button) {
+        FightS16 gap = (FightS16)(fighter->x - other_x);
+        if (gap < 0) {
+            gap = (FightS16)-gap;
+        }
         int has_close = fighter->moveset->profile ?
                         fighter_find_move(fighter->moveset, (FightU16)(150 + button)) != 0 : button != 3;
         int standing = fight_state_standing_attack(fighter->state, button, gap, has_close);
@@ -436,23 +441,8 @@ static void read_controls(Fighter *fighter, FightU16 joy, FightU16 pressed, Figh
             enter(fighter, (FightU16)standing);
         }
     }
-    if (crouching_ready(fighter) && (pressed & FIGHT_LIGHT_PUNCH)) {
-        enter(fighter, 201);
-    }
-    if (crouching_ready(fighter) && (pressed & FIGHT_MEDIUM_PUNCH)) {
-        enter(fighter, 202);
-    }
-    if (crouching_ready(fighter) && (pressed & FIGHT_HEAVY_PUNCH)) {
-        enter(fighter, 203);
-    }
-    if (crouching_ready(fighter) && (pressed & FIGHT_LIGHT_KICK)) {
-        enter(fighter, 204);
-    }
-    if (crouching_ready(fighter) && (pressed & FIGHT_MEDIUM_KICK)) {
-        enter(fighter, 205);
-    }
-    if (crouching_ready(fighter) && (pressed & FIGHT_HEAVY_KICK)) {
-        enter(fighter, 206);
+    if (button && crouching_ready(fighter)) {
+        enter(fighter, (FightU16)(200 + button));
     }
     if (fighter->state == 100 && fighter->lado == 1 && (joy & FIGHT_LEFT)) {
         enter(fighter, 410);
@@ -493,41 +483,12 @@ static void read_controls(Fighter *fighter, FightU16 joy, FightU16 pressed, Figh
         && fighter->y_tenth >= fighter->floor_tenth && fighter->v_tenth >= 0) {
         enter(fighter, 606);
     }
-    if (fighter->state == 300 && (pressed & FIGHT_LIGHT_PUNCH)) {
-        enter_air(fighter, 301);
-    }
-    if (fighter->state == 300 && (pressed & FIGHT_MEDIUM_PUNCH)) {
-        enter_air(fighter, 302);
-    }
-    if (fighter->state == 300 && (pressed & FIGHT_HEAVY_PUNCH)) {
-        enter_air(fighter, 303);
-    }
-    if (fighter->state == 300 && (pressed & FIGHT_LIGHT_KICK)) {
-        enter_air(fighter, 304);
-    }
-    if (fighter->state == 300 && (pressed & FIGHT_MEDIUM_KICK)) {
-        enter_air(fighter, 305);
-    }
-    if (fighter->state == 300 && (pressed & FIGHT_HEAVY_KICK)) {
-        enter_air(fighter, 306);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_LIGHT_PUNCH)) {
-        enter_air(fighter, 321);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_MEDIUM_PUNCH)) {
-        enter_air(fighter, 322);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_HEAVY_PUNCH)) {
-        enter_air(fighter, 323);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_LIGHT_KICK)) {
-        enter_air(fighter, 324);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_MEDIUM_KICK)) {
-        enter_air(fighter, 325);
-    }
-    if ((fighter->state == 310 || fighter->state == 320) && (pressed & FIGHT_HEAVY_KICK)) {
-        enter_air(fighter, 326);
+    if (button) {
+        if (fighter->state == 300) {
+            enter_air(fighter, (FightU16)(300 + button));
+        } else if (fighter->state == 310 || fighter->state == 320) {
+            enter_air(fighter, (FightU16)(320 + button));
+        }
     }
     if (fighter->state == 606 && (joy & FIGHT_DOWN)) {
         if ((fighter->lado == 1 && fighter->x > mid) || (fighter->lado == -1 && fighter->x < mid)) {
@@ -594,10 +555,7 @@ static int time_loss_blocked(const Fighter *fighter) {
         || state == 300 || state == 310 || state == 320 || air_attack(state) || airborne_special(fighter);
 }
 
-static void round_end(Fighter *fighter, FightU16 other_state, FightS16 other_energy, int round_over) {
-    if (!round_over) {
-        return;
-    }
+static void round_end(Fighter *fighter, FightU16 other_state, FightS16 other_energy) {
     if (fighter->state == 100 && fighter->energy >= other_energy && other_posed(other_state)) {
         enter(fighter, 611);
     }
@@ -688,7 +646,13 @@ static void step_anim(Fighter *fighter) {
     fighter->timer = 0;
     fighter->frame++;
     if (fighter->frame < fighter->move->frames) {
-        fighter->pose = find_pose(fighter, fighter->state, (FightU8)fighter->frame);
+        const FightBox *next = fighter->pose ? fighter->pose + 1 : 0;
+        if (next && next < fighter->moveset->boxes + fighter->moveset->box_count &&
+            next->state == fighter->state && next->frame == fighter->frame) {
+            fighter->pose = next;
+        } else {
+            fighter->pose = find_pose(fighter, fighter->state, (FightU8)fighter->frame);
+        }
 
         if (settings) {
             const FightFrameSettings *frame = fighter_frame_settings(fighter, fighter->state, fighter->frame);
@@ -718,14 +682,12 @@ static void step_anim(Fighter *fighter) {
 static void follow_red(Fighter *fighter) {
     if (fighter->red_energy == fighter->energy) {
         fighter->red_sleep = 60;
+        return;
     }
-    if (fighter->red_energy != fighter->energy) {
-        fighter->red_sleep--;
-        if (fighter->red_sleep < 0) {
-            fighter->red_sleep = 0;
-        }
+    if (--fighter->red_sleep < 0) {
+        fighter->red_sleep = 0;
     }
-    if (fighter->red_energy != fighter->energy && fighter->red_sleep == 0) {
+    if (fighter->red_sleep == 0) {
         fighter->red_energy = (FightS16)(fighter->red_energy - 5);
     }
 }
@@ -738,6 +700,7 @@ void fighter_init_on_stage(Fighter *fighter, FightU8 player, const FightMoveset 
                           FightS8 lado, const FightArena *arena, FightS16 max_gap) {
     int slot;
     fighter->stage_width = arena->width;
+    fighter->floor_y = arena->floor_y;
     fighter->floor_tenth = arena->floor_y * 10;
     fighter->left_edge = arena->left_x;
     fighter->right_edge = arena->right_x;
@@ -756,6 +719,7 @@ void fighter_init_on_stage(Fighter *fighter, FightU8 player, const FightMoveset 
     fighter->hitpause = 0;
     fighter->hit_received = 0;
     fighter->since_slot = 0;
+    fighter->input_head = 0;
     fighter->ball_on = 0;
     fighter->ball_x = 0;
     fighter->ball_y = 0;
@@ -765,7 +729,7 @@ void fighter_init_on_stage(Fighter *fighter, FightU8 player, const FightMoveset 
     fighter->ball_timer = 0;
     fighter->ball_tier = 0;
     fighter->special_tier = 0;
-    for (slot = 0; slot <= 16; slot++) {
+    for (slot = 0; slot < SPECIAL_INPUT_SLOTS; slot++) {
         fighter->dir_slot[slot] = 0;
         fighter->bt_slot[slot] = 0;
         fighter->age_slot[slot] = 0;
@@ -777,7 +741,7 @@ void fighter_init_on_stage(Fighter *fighter, FightU8 player, const FightMoveset 
     fighter->attack_live = 1;
     fighter->knock_armed = 0;
     fighter->knock_hspeed = 0;
-    fighter->move = find_move(fighter, 100);
+    select_move(fighter, 100);
     fighter->state = 100;
     fighter->frame = 0;
     fighter->pose = find_pose(fighter, 100, 0);
@@ -919,9 +883,13 @@ void fighter_update(Fighter *fighter, FightU16 joy, FightS16 mid, FightS16 other
     if (fighter->since_slot < 999) {
         fighter->since_slot++;
     }
-    note_input(fighter, joy, pressed);
+    if (joy != fighter->previous) {
+        note_input(fighter, joy, pressed);
+    }
     fighter->previous = joy;
-    read_special(fighter, pressed);
+    if (pressed) {
+        read_special(fighter, pressed);
+    }
     follow_red(fighter);
     if (fighter->hitpause > 0) {
         fighter->hitpause--;
@@ -933,19 +901,26 @@ void fighter_update(Fighter *fighter, FightU16 joy, FightS16 mid, FightS16 other
             fighter->hspeed = fighter->knock_hspeed;
             fighter->knock_armed = 0;
         }
-        round_end(fighter, other_state, other_energy, round_over);
-        projectile(fighter);
-
+        if (round_over) {
+            round_end(fighter, other_state, other_energy);
+        }
+        if (fighter->ball_on) {
+            projectile(fighter);
+        }
         return;
     }
     read_controls(fighter, joy, pressed, released, mid, other_x);
-    round_end(fighter, other_state, other_energy, round_over);
+    if (round_over) {
+        round_end(fighter, other_state, other_energy);
+    }
     physics(fighter);
     FightU16 duration = fighter_frame_duration(fighter, fighter->frame);
     if (duration < 255 && fighter->timer >= duration) {
         step_anim(fighter);
     }
-    projectile(fighter);
+    if (fighter->ball_on) {
+        projectile(fighter);
+    }
 
     fighter->timer++;
 }

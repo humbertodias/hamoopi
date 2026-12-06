@@ -31,8 +31,12 @@ static void play_or_hold_hit(const Fighter *attacker, FightU16 tier, int fatal) 
 /* The desktop multiplies by 2 because a type 1 sprite is drawn doubled.
    This ROM draws the source pixels 1:1, so the configured box sits on the feet. */
 static ChBox box_world(FightS16 px, FightS16 py, FightS8 lado, const ChBox *local) {
-    ChBoxOrigin origin = {px, py, lado, 1, 0};
-    return chbox_transform(local, origin);
+    ChBox world;
+    world.x1 = lado < 0 ? px - local->x1 : px + local->x1;
+    world.x2 = lado < 0 ? px - local->x2 : px + local->x2;
+    world.y1 = py + local->y1;
+    world.y2 = py + local->y2;
+    return world;
 }
 
 int hit_world_box(const Fighter *fighter, FightBoxKind kind, ChBox *box) {
@@ -54,24 +58,30 @@ int hit_world_box(const Fighter *fighter, FightBoxKind kind, ChBox *box) {
         }
         ChBox local = hurt ? (ChBox){pose->ux1, pose->uy1, pose->ux2, pose->uy2}
                            : (ChBox){pose->hx1, pose->hy1, pose->hx2, pose->hy2};
-        *box = box_world(fighter->x, (FightS16)(fighter->y_tenth / 10), fighter->lado, &local);
+        *box = box_world(fighter->x, fighter_y(fighter), fighter->lado, &local);
     }
     chbox_order_x(box, kind != FIGHT_BOX_HURT);
     return 1;
 }
 
-static void fill_box(ChBox *box, int present, int mark, FightS16 x1, FightS16 y1, FightS16 x2, FightS16 y2) {
-    if (!present) {
-        box->x1 = mark;
-        box->y1 = mark;
-        box->x2 = mark;
-        box->y2 = mark;
-        return;
+/* Packed ROM poses contain one box of each kind in world pixel units. */
+static int packed_contact(const ChBox *a, const ChBox *b, int ax, int ay, int af,
+                          int bx, int by, int bf, int clamp_left) {
+    int a_first = af < 0 ? ax - a->x1 : ax + a->x1;
+    int a_second = af < 0 ? ax - a->x2 : ax + a->x2;
+    int b_first = bf < 0 ? bx - b->x1 : bx + b->x1;
+    int b_second = bf < 0 ? bx - b->x2 : bx + b->x2;
+    int a_left = a_first < a_second ? a_first : a_second;
+    int a_right = a_first < a_second ? a_second : a_first;
+    int b_left = b_first < b_second ? b_first : b_second;
+    int b_right = b_first < b_second ? b_second : b_first;
+
+    if (clamp_left) {
+        if (a_left < 0) a_left = 0;
+        if (b_left < 0) b_left = 0;
     }
-    box->x1 = x1;
-    box->y1 = y1;
-    box->x2 = x2;
-    box->y2 = y2;
+    return a_right > b_left && a_left < b_right &&
+           ay + a->y2 > by + b->y1 && ay + a->y1 < by + b->y2;
 }
 
 static int configured_contact(const Fighter *a, const Fighter *b, int projectile, ChBox *contact) {
@@ -96,39 +106,29 @@ static int configured_contact(const Fighter *a, const Fighter *b, int projectile
 }
 
 static int strike(Fighter *attacker, int attacker_id, Fighter *defender, int defender_id, ChBox *contact) {
-    const FightBox *local;
-    ChBox hit_local;
-    ChBox hurt_local;
-    ChBoxGroup hits, hurts;
+    const FightBox *attack;
+    const FightBox *target;
+    ChBox hit, hurt;
 
-    if (attacker->moveset->profile && defender->moveset->profile) {
-        return attacker->attack_live && configured_contact(attacker, defender, 0, contact);
-    }
-    local = fighter_box(attacker, attacker->state, (FightU8)attacker->frame);
-    if (!attacker->attack_live || !local || !local->hit_on) {
+    if (!attacker->attack_live) {
         return 0;
     }
-    fill_box(&hit_local,
-             local && local->hit_on,
-             chbox_mark(attacker_id),
-             local ? local->hx1 : 0,
-             local ? local->hy1 : 0,
-             local ? local->hx2 : 0,
-             local ? local->hy2 : 0);
-    local = fighter_box(defender, defender->state, (FightU8)defender->frame);
-    fill_box(&hurt_local,
-             local && local->hurt_on,
-             chbox_mark(defender_id),
-             local ? local->ux1 : 0,
-             local ? local->uy1 : 0,
-             local ? local->ux2 : 0,
-             local ? local->uy2 : 0);
-
-    hits = (ChBoxGroup){&hit_local, chbox_count_present(&hit_local, 1, chbox_mark(attacker_id)), CHBOX_MARK_P2,
-                       {attacker->x, attacker->y_tenth / 10, attacker->lado, 1, 0}};
-    hurts = (ChBoxGroup){&hurt_local, 1, CHBOX_MARK_P1,
-                        {defender->x, defender->y_tenth / 10, defender->lado, 1, 0}};
-    return chbox_first_contact(&hits, &hurts) != 0;
+    if (attacker->moveset->profile && defender->moveset->profile) {
+        return configured_contact(attacker, defender, 0, contact);
+    }
+    attack = attacker->pose;
+    target = defender->pose;
+    if (!attack || !attack->hit_on || !target || !target->hurt_on) {
+        return 0;
+    }
+    hit = (ChBox){attack->hx1, attack->hy1, attack->hx2, attack->hy2};
+    hurt = (ChBox){target->ux1, target->uy1, target->ux2, target->uy2};
+    if (hit.x1 == chbox_mark(attacker_id) || !chbox_usable(&hit, CHBOX_MARK_P2) ||
+        hurt.x1 == chbox_mark(defender_id) || !chbox_usable(&hurt, CHBOX_MARK_P1)) {
+        return 0;
+    }
+    return packed_contact(&hit, &hurt, attacker->x, fighter_y(attacker), attacker->lado,
+                          defender->x, fighter_y(defender), defender->lado, 1);
 }
 
 static int bodies_touch(Fighter *p1, Fighter *p2) {
@@ -149,36 +149,24 @@ static int bodies_touch(Fighter *p1, Fighter *p2) {
             !chbox_usable(&a->hurts[0], CHBOX_MARK_P1) || !chbox_usable(&b->hurts[0], CHBOX_MARK_P2)) {
             return 0;
         }
-        world_a = box_world(p1->x, p1->y_tenth / 10, p1->lado, &a->hurts[0]);
-        world_b = box_world(p2->x, p2->y_tenth / 10, p2->lado, &b->hurts[0]);
+        world_a = box_world(p1->x, fighter_y(p1), p1->lado, &a->hurts[0]);
+        world_b = box_world(p2->x, fighter_y(p2), p2->lado, &b->hurts[0]);
         chbox_order_x(&world_a, 0);
         chbox_order_x(&world_b, 0);
         return chbox_overlap(&world_a, &world_b);
     }
-    box_a = fighter_box(p1, p1->state, (FightU8)p1->frame);
-    box_b = fighter_box(p2, p2->state, (FightU8)p2->frame);
-    fill_box(&local_a,
-             box_a && box_a->hurt_on,
-             CHBOX_MARK_P1,
-             box_a ? box_a->ux1 : 0,
-             box_a ? box_a->uy1 : 0,
-             box_a ? box_a->ux2 : 0,
-             box_a ? box_a->uy2 : 0);
-    fill_box(&local_b,
-             box_b && box_b->hurt_on,
-             CHBOX_MARK_P2,
-             box_b ? box_b->ux1 : 0,
-             box_b ? box_b->uy1 : 0,
-             box_b ? box_b->ux2 : 0,
-             box_b ? box_b->uy2 : 0);
+    box_a = p1->pose;
+    box_b = p2->pose;
+    if (!box_a || !box_a->hurt_on || !box_b || !box_b->hurt_on) {
+        return 0;
+    }
+    local_a = (ChBox){box_a->ux1, box_a->uy1, box_a->ux2, box_a->uy2};
+    local_b = (ChBox){box_b->ux1, box_b->uy1, box_b->ux2, box_b->uy2};
     if (!chbox_usable(&local_a, CHBOX_MARK_P1) || !chbox_usable(&local_b, CHBOX_MARK_P2)) {
         return 0;
     }
-    world_a = box_world(p1->x, (FightS16)(p1->y_tenth / 10), p1->lado, &local_a);
-    world_b = box_world(p2->x, (FightS16)(p2->y_tenth / 10), p2->lado, &local_b);
-    chbox_order_x(&world_a, 0);
-    chbox_order_x(&world_b, 0);
-    return chbox_overlap(&world_a, &world_b);
+    return packed_contact(&local_a, &local_b, p1->x, fighter_y(p1), p1->lado,
+                          p2->x, fighter_y(p2), p2->lado, 0);
 }
 
 static void award(Fighter *p1, Fighter *p2) {
@@ -272,7 +260,7 @@ static void apply_strike(Fighter *attacker, Fighter *defender, const ChBox *cont
     if (attacker->moveset->profile && defender->moveset->profile) {
         spawn_configured_impact(contact, tier);
     } else {
-        spawn_at(attacker->x, (FightS16)(attacker->y_tenth / 10), attacker->lado,
+        spawn_at(attacker->x, fighter_y(attacker), attacker->lado,
                  fighter_box(attacker, attacker->state, (FightU8)attacker->frame), tier);
     }
     if (defender->energy != 0 && falling) {
@@ -285,47 +273,30 @@ static void apply_strike(Fighter *attacker, Fighter *defender, const ChBox *cont
     defender->knock_armed = 1;
 }
 
-static int ball_touch(Fighter *attacker, Fighter *defender, int defender_id, ChBox *contact) {
-    const FightBox *local;
-    ChBox hit_local;
-    ChBox hurt_local;
-    ChBox hit;
-    ChBox hurt;
-    FightS16 feet_y;
-    if (attacker->ball_on != 2 || defender->energy <= 0 || defender->state == 570) {
-        return 0;
-    }
-    if (defender->state == 550 || defender->state == 551 || defender->state == 552) {
+static int ball_touch(Fighter *attacker, Fighter *defender, ChBox *contact) {
+    const FightBox *shot;
+    const FightBox *target;
+    ChBox hit, hurt;
+
+    if (attacker->ball_on != 2 || defender->energy <= 0 || defender->state == 570 ||
+        defender->state == 550 || defender->state == 551 || defender->state == 552) {
         return 0;
     }
     if (attacker->moveset->profile && defender->moveset->profile) {
         return configured_contact(attacker, defender, 1, contact);
     }
-    local = fighter_projectile_box(attacker);
-    fill_box(&hit_local,
-             local && local->hit_on,
-             CHBOX_MARK_P2,
-             local ? local->hx1 : 0,
-             local ? local->hy1 : 0,
-             local ? local->hx2 : 0,
-             local ? local->hy2 : 0);
-    local = fighter_box(defender, defender->state, (FightU8)defender->frame);
-    fill_box(&hurt_local,
-             local && local->hurt_on,
-             chbox_mark(defender_id),
-             local ? local->ux1 : 0,
-             local ? local->uy1 : 0,
-             local ? local->ux2 : 0,
-             local ? local->uy2 : 0);
-    if (!chbox_usable(&hit_local, CHBOX_MARK_P2) || !chbox_usable(&hurt_local, CHBOX_MARK_P1)) {
+    shot = fighter_projectile_box(attacker);
+    target = defender->pose;
+    if (!shot || !shot->hit_on || !target || !target->hurt_on) {
         return 0;
     }
-    hit = box_world(attacker->ball_x, attacker->ball_y, attacker->ball_lado, &hit_local);
-    chbox_order_x(&hit, 1);
-    feet_y = (FightS16)(defender->y_tenth / 10);
-    hurt = box_world(defender->x, feet_y, defender->lado, &hurt_local);
-    chbox_order_x(&hurt, 1);
-    return chbox_overlap(&hurt, &hit);
+    hit = (ChBox){shot->hx1, shot->hy1, shot->hx2, shot->hy2};
+    hurt = (ChBox){target->ux1, target->uy1, target->ux2, target->uy2};
+    if (!chbox_usable(&hit, CHBOX_MARK_P2) || !chbox_usable(&hurt, CHBOX_MARK_P1)) {
+        return 0;
+    }
+    return packed_contact(&hit, &hurt, attacker->ball_x, attacker->ball_y, attacker->ball_lado,
+                          defender->x, fighter_y(defender), defender->lado, 1);
 }
 
 static void apply_ball(Fighter *attacker, Fighter *defender, const ChBox *contact) {
@@ -390,8 +361,8 @@ void hit_resolve(Fighter *p1, Fighter *p2) {
     ChBox p1_contact, p2_contact, p1_ball_contact, p2_ball_contact;
     int p1_hits = strike(p1, 1, p2, 2, &p1_contact);
     int p2_hits = strike(p2, 2, p1, 1, &p2_contact);
-    int p1_ball = ball_touch(p1, p2, 2, &p1_ball_contact);
-    int p2_ball = ball_touch(p2, p1, 1, &p2_ball_contact);
+    int p1_ball = ball_touch(p1, p2, &p1_ball_contact);
+    int p2_ball = ball_touch(p2, p1, &p2_ball_contact);
     if (p1_hits) {
         apply_strike(p1, p2, &p1_contact);
     }

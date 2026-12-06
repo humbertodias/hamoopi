@@ -6,13 +6,13 @@
 static void read_fighter(const Fighter *fighter, FighterRead *out) {
     int turn = fighter->state == 607 || fighter->state == 608;
     out->x = fighter->x;
-    out->y = (FightS16)(fighter->y_tenth / 10);
-    out->floor_y = (FightS16)(fighter->floor_tenth / 10);
+    out->y = fighter_y(fighter);
+    out->floor_y = fighter->floor_y;
     out->energy = fighter->energy;
     out->red_energy = fighter->red_energy;
     out->special = fighter->special;
     out->state = fighter->state;
-    out->move_index = (FightU16)(fighter->move - fighter->moveset->moves);
+    out->move_index = fighter->move_index;
     out->frame = fighter->frame;
     out->hitstop = fighter->hitpause;
     out->facing = fighter->lado;
@@ -112,8 +112,9 @@ int match_read_box(const MatchState *match, FightU8 player, FightBoxKind kind, C
 
 void match_read_input(const MatchState *match, FightU8 player, FightU8 slot, FightInputRead *out) {
     const Fighter *fighter = match->fighters[player];
-    out->direction = (FightU8)fighter->dir_slot[slot];
-    out->button = (FightU8)fighter->bt_slot[slot];
+    FightU8 index = fighter_input_index(fighter, slot);
+    out->direction = (FightU8)fighter->dir_slot[index];
+    out->button = (FightU8)fighter->bt_slot[index];
 }
 
 FightU16 match_read_frame_duration(const MatchState *match, FightU8 player) {

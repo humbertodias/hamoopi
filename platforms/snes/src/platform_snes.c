@@ -7,13 +7,16 @@
 #include "core/combat/fight_input.h"
 #include "core/combat/fight_limits.h"
 #include "presentation/match_display.h"
+#include "video_art.h"
 
 enum {
     STAGE_MAP = 0x6000, TEXT_MAP = 0x6800, TEXT_GFX = 0x3000,
     OBJ_GFX = 0x4000, OBJ_PAGE = 0x1000, EFFECT_TILE = 160,
     EFFECT_GFX = OBJ_GFX + EFFECT_TILE * 16,
     SCREEN_H = 224, TEXT_COLS = 32, TEXT_ROWS = SCREEN_H / 8,
-    BAR_TILE = 96, INTERFACE_TILES = 96 + 45, DMA_BUDGET = 5120
+    BAR_TILE = 96, HUD_PORTRAIT_TILES = 8,
+    BANNER_TILE = INTERFACE_TILES + HUD_PORTRAIT_TILES,
+    DMA_BUDGET = 5120
 };
 
 typedef struct {
@@ -21,10 +24,13 @@ typedef struct {
     const SnesSpriteDefinition *definition;
     const SnesObjFrame *shown;
     const SnesObjFrame *next;
-    SnesSprite last;
+    const u16 *palette;
+    u16 shown_frame;
 } Actor;
 
-extern const u8 interface_tiles[], effect_tiles[];
+extern const u8 interface_tiles[], effect_tiles_0[], effect_tiles_1[];
+extern const u16 projectile_palette[], spark_palette[];
+extern const BannerArt *const hud_portraits[];
 
 
 static const u16 text_palettes[4][16] = {
@@ -39,16 +45,18 @@ static const u16 effect_palette[16] = {
 
 static u16 overlay[32][TEXT_COLS];
 static u8 dirty[TEXT_ROWS];
+static u8 first_dirty, last_dirty;
 static Actor actors[2];
 static SnesSprite *shots;
 static SnesSprite *sparks;
 static SnesSprite *shadows;
-static SnesSprite last_effects[3][2];
-static u16 scroll_x;
+static u16 scroll_x, shown_scroll;
 static u8 object_count;
 static u8 last_objects;
 static u8 first_actor;
 static u8 pending;
+static u8 poses_pending;
+static u8 objects_dirty;
 static u8 debug_objects;
 static const BannerArt *banner;
 static u8 banner_row;
@@ -100,7 +108,9 @@ void platform_snes_idle(void)
 
 static void object(s16 x, s16 y, u16 tile, u8 attr, u8 large)
 {
+    static const u8 high_x[] = {1, 4, 16, 64};
     u16 offset;
+    u8 high;
     s16 size = large ? 32 : 16;
 
     if (x <= -size || x >= SCREEN_W || y <= -size || y >= SCREEN_H || object_count >= 128) {
@@ -112,67 +122,58 @@ static void object(s16 x, s16 y, u16 tile, u8 attr, u8 large)
     oamMemory[offset + 2] = (u8)tile;
     oamMemory[offset + 3] = (u8)((tile >> 8) | attr);
     if (x < 0 || large) {
-        oamMemory[512 + (object_count >> 2)] |= ((large << 1) | (x < 0)) << ((object_count & 3) << 1);
+        high = high_x[object_count & 3];
+        oamMemory[512 + (object_count >> 2)] |= (large ? high << 1 : 0) | (x < 0 ? high : 0);
     }
     object_count++;
 }
+
+u16 oam_draw_actor(s16 x, s16 y, u16 attributes, const u8 *pieces, u16 piece_count, u16 count);
 
 static void draw_actor(Actor *actor, u8 page)
 {
     const SnesObjFrame *frame = actor->shown;
     const SnesSprite *sprite = actor->sprite;
-    const u8 *piece;
-    u16 base;
-    u8 i, tile, large, attr;
-    s16 x, y;
+    u16 attributes;
 
     if (!frame || !sprite || !sprite->visible) {
         return;
     }
-    piece = frame->pieces;
-    base = (u16)page << 8;
-    attr = (page << 1) | 0x20 | (sprite->flipped << 6);
-    for (i = 0; i < frame->count; i++) {
-        x = *piece++;
-        y = *piece++;
-        tile = *piece++;
-        large = tile & 1;
-        if (sprite->flipped) {
-            x = (s16)actor->definition->width - (large ? 32 : 16) - x;
-        }
-        object(sprite->x + x, sprite->y + y, base | (tile & 0xfe), attr, large);
-    }
+    attributes = 0x2000 | ((u16)page << 8) | ((u16)page << 9) | ((u16)sprite->flipped << 14);
+    object_count = oam_draw_actor(sprite->x, sprite->y, attributes, frame->pieces, frame->count, object_count);
 }
 
 static void draw_effects(void)
 {
     u8 i;
-    s16 x;
+    u16 tile;
+    u8 attr;
 
     for (i = 0; i < 2; i++) {
         if (shots && shots[i].visible) {
-            x = shots[i].x + 24;
-            object(x, shots[i].y + 8, EFFECT_TILE + 4 + (shots[i].frame % 3) * 2,
-                   0x34 | (shots[i].flipped << 6), 0);
+            tile = projectile_obj_tiles[shots[i].frame % (sizeof projectile_obj_tiles / sizeof tile)];
+            attr = 0x3c | (shots[i].flipped << 6);
+            object(shots[i].x + 16, shots[i].y + 8, tile + (shots[i].flipped ? 2 : 0), attr, 0);
+            object(shots[i].x + 32, shots[i].y + 8, tile + (shots[i].flipped ? 0 : 2), attr, 0);
         }
         if (sparks && sparks[i].visible) {
-            object(sparks[i].x - 8, sparks[i].y - 8, EFFECT_TILE + 10,
-                   0x34 | ((sparks[i].frame & 1) << 6), 0);
+            object(sparks[i].x - 8, sparks[i].y - 8, spark_obj_tiles[sparks[i].frame], 0x3e, 0);
         }
     }
 }
 
 static void draw_shadows(void)
 {
-    u8 i;
+    const SnesSprite *shadow;
 
     if (!shadows) {
         return;
     }
-    for (i = 0; i < 2; i++) {
-        if (shadows[i].visible) {
-            object(shadows[i].x, shadows[i].y, EFFECT_TILE, 0x14, 0);
-            object(shadows[i].x + 16, shadows[i].y, EFFECT_TILE + 2, 0x14, 0);
+    for (shadow = shadows; shadow != shadows + 2; shadow++) {
+        if (shadow->visible) {
+            u16 tile = shadow_obj_tiles[shadow->frame];
+            object(shadow->x, shadow->y, tile, 0x14, 0);
+            object(shadow->x + 16, shadow->y, tile + 2, 0x14, 0);
         }
     }
 }
@@ -186,12 +187,12 @@ void video_box(s16 x1, s16 y1, s16 x2, s16 y2, u8 color)
         memset(&oamMemory[512], 0, 32);
     }
     for (x = x1; x <= x2; x += 16) {
-        object(x, y1, EFFECT_TILE + 12, attr, 0);
-        object(x, y2, EFFECT_TILE + 12, attr, 0);
+        object(x, y1, OBJ_BOX_HORIZONTAL, attr, 0);
+        object(x, y2, OBJ_BOX_HORIZONTAL, attr, 0);
     }
     for (y = y1; y <= y2; y += 16) {
-        object(x1, y, EFFECT_TILE + 14, attr, 0);
-        object(x2, y, EFFECT_TILE + 14, attr, 0);
+        object(x1, y, OBJ_BOX_VERTICAL, attr, 0);
+        object(x2, y, OBJ_BOX_VERTICAL, attr, 0);
     }
 }
 
@@ -199,6 +200,13 @@ void video_bodies(SnesSprite *left, SnesSprite *right)
 {
     actors[0].sprite = left;
     actors[1].sprite = right;
+    video_sprites_changed(1);
+}
+
+void video_sprites_changed(u8 pose_changed)
+{
+    objects_dirty = 1;
+    poses_pending |= pose_changed;
 }
 
 void video_effects(SnesSprite *projectiles, SnesSprite *hits, SnesSprite *ground)
@@ -206,6 +214,7 @@ void video_effects(SnesSprite *projectiles, SnesSprite *hits, SnesSprite *ground
     shots = projectiles;
     sparks = hits;
     shadows = ground;
+    video_sprites_changed(0);
 }
 
 static void cell(u8 x, u8 y, u16 value)
@@ -213,6 +222,8 @@ static void cell(u8 x, u8 y, u16 value)
     if (overlay[y][x] != value) {
         overlay[y][x] = value;
         dirty[y] = 1;
+        if (y < first_dirty) first_dirty = y;
+        if (y > last_dirty) last_dirty = y;
     }
 }
 
@@ -241,6 +252,33 @@ void video_clear_row(u8 y)
     }
 }
 
+void video_icon(u8 x, u8 y, u16 tile, u8 palette, u8 flipped)
+{
+    cell(x, y, tile ? 0x2000 | ((u16)palette << 10) | ((u16)flipped << 14) | tile : 0);
+}
+
+void video_hud_portraits(u8 left, u8 right)
+{
+    u8 slots[2], player, col, row;
+    u16 tile;
+    const BannerArt *art;
+    slots[0] = left;
+    slots[1] = right;
+    /* Called with the screen blank, before the match starts. */
+    for (player = 0; player < 2; player++) {
+        art = hud_portraits[slots[player]];
+        tile = INTERFACE_TILES + player * 4;
+        dmaCopyVram((u8 *)art->tiles, TEXT_GFX + tile * 16, 128);
+        dmaCopyCGram((u8 *)art->palette, (6 + player) * 16, 32);
+        for (row = 0; row < 2; row++) {
+            for (col = 0; col < 2; col++) {
+                video_icon(player ? 30 + col : col, row,
+                           tile + row * 2 + (col ^ player), 6 + player, player);
+            }
+        }
+    }
+}
+
 void video_banner(const BannerArt *art, u8 row)
 {
     u8 x, y, left;
@@ -262,7 +300,7 @@ void video_banner(const BannerArt *art, u8 row)
     banner_pending = art != 0;
     if (art) {
         left = (TEXT_COLS - art->width) / 2;
-        tile = 0x2000 | (5 << 10) | INTERFACE_TILES;
+        tile = 0x2000 | (5 << 10) | BANNER_TILE;
         for (y = 0; y < art->height; y++) {
             for (x = 0; x < art->width; x++) {
                 cell(left + x, row + y, tile++);
@@ -306,7 +344,7 @@ void video_scene(const Background *background, u16 scroll)
     bgSetMapPtr(1, TEXT_MAP, SC_32x32);
     bgSetScroll(0, scroll, 0);
     bgSetScroll(1, 0, 0);
-    scroll_x = scroll;
+    scroll_x = shown_scroll = scroll;
 
     dmaCopyVram((u8 *)background->tiles, 0, background->bytes);
     dmaCopyVram((u8 *)background->map, STAGE_MAP, background->wide ? 4096 : 2048);
@@ -314,8 +352,11 @@ void video_scene(const Background *background, u16 scroll)
     dmaCopyVram((u8 *)interface_tiles, TEXT_GFX, INTERFACE_TILES * 32);
     dmaCopyCGram((u8 *)text_palettes, 16, sizeof(text_palettes));
 
-    dmaCopyVram((u8 *)effect_tiles, EFFECT_GFX, 2048);
+    dmaCopyVram((u8 *)effect_tiles_0, EFFECT_GFX, 3072);
+    dmaCopyVram((u8 *)effect_tiles_1, EFFECT_GFX + OBJ_PAGE, 3072);
     dmaCopyCGram((u8 *)effect_palette, 160, sizeof(effect_palette));
+    dmaCopyCGram((u8 *)projectile_palette, 128 + 6 * 16, 32);
+    dmaCopyCGram((u8 *)spark_palette, 128 + 7 * 16, 32);
     for (i = 0; i < 3; i++) {
         dmaCopyCGram((u8 *)&box_color[i], 128 + (3 + i) * 16 + 7, 2);
     }
@@ -326,14 +367,16 @@ void video_scene(const Background *background, u16 scroll)
     object_count = 0;
     first_actor = 0;
     pending = 0;
+    poses_pending = 0;
     debug_objects = 0;
     banner = 0;
     banner_row = 0;
     banner_pending = 0;
     memset(actors, 0, sizeof(actors));
-    memset(last_effects, 0, sizeof(last_effects));
     memset(overlay, 0, sizeof(overlay));
     memset(dirty, 0, sizeof(dirty));
+    first_dirty = TEXT_ROWS;
+    last_dirty = 0;
     dmaCopyVram((u8 *)overlay, TEXT_MAP, sizeof(overlay));
     video_effects(0, 0, 0);
 }
@@ -357,27 +400,25 @@ u8 video_pending(void)
     return pending;
 }
 
-static u8 sprite_changed(const SnesSprite *sprite, SnesSprite *last)
-{
-    if (!sprite || (!sprite->visible && !last->visible)) {
-        return 0;
-    }
-    if (!memcmp(sprite, last, sizeof(*sprite))) {
-        return 0;
-    }
-    *last = *sprite;
-    return 1;
-}
-
 void video_present(void)
 {
     u16 budget = DMA_BUDGET;
     u16 banner_bytes = 0;
+    u16 cost;
     u8 i, page;
-    u8 rebuild = object_count || debug_objects;
+    u8 rebuild = objects_dirty || object_count || debug_objects;
+    u8 upload = 0;
     Actor *actor;
+    const SnesSprite *sprite;
     const SnesObjFrame *frame;
     const SnesSpriteDefinition *definition;
+
+    if (!rebuild && !poses_pending && !banner_pending && first_dirty == TEXT_ROWS && scroll_x == shown_scroll) {
+        pending = 0;
+        WaitForVBlank();
+        audio_process();
+        return;
+    }
 
     /* Prepare OAM before NMI. Its tiles are replaced in the same VBlank.
        Alternate which fighter can use the full DMA budget. */
@@ -387,33 +428,36 @@ void video_present(void)
         /* Send the new artwork and its tile map together. */
         budget -= banner_bytes + 32 + TEXT_ROWS * 64;
     }
-    for (i = 0; i < 2; i++) {
-        page = first_actor ^ i;
-        actor = &actors[page];
-        actor->next = 0;
-        rebuild |= sprite_changed(actor->sprite, &actor->last);
-        rebuild |= sprite_changed(shots ? &shots[i] : 0, &last_effects[0][i]);
-        rebuild |= sprite_changed(sparks ? &sparks[i] : 0, &last_effects[1][i]);
-        rebuild |= sprite_changed(shadows ? &shadows[i] : 0, &last_effects[2][i]);
-        if (!actor->sprite || !actor->sprite->visible) {
-            continue;
+    if (poses_pending) {
+        poses_pending = 0;
+        for (i = 0; i < 2; i++) {
+            page = first_actor ^ i;
+            actor = page ? &actors[1] : &actors[0];
+            sprite = actor->sprite;
+            if (!sprite || !sprite->visible) {
+                continue;
+            }
+            definition = sprite->definition;
+            if (definition == actor->definition && sprite->frame == actor->shown_frame) {
+                continue;
+            }
+            frame = &definition->frames[sprite->frame];
+            if (frame->bytes <= budget) {
+                actor->definition = definition;
+                actor->shown_frame = sprite->frame;
+                actor->shown = frame;
+                actor->next = frame;
+                upload = 1;
+                cost = frame->bytes + (definition->palette != actor->palette ? 32 : 0);
+                budget = cost < budget ? budget - cost : 0;
+                rebuild = 1;
+            } else {
+                pending = poses_pending = 1;
+            }
         }
-        definition = actor->sprite->definition;
-        frame = &definition->frames[actor->sprite->frame];
-        if (frame == actor->shown) {
-            continue;
-        }
-        if (frame->bytes <= budget) {
-            actor->definition = definition;
-            actor->shown = frame;
-            actor->next = frame;
-            budget -= frame->bytes;
-            rebuild = 1;
-        } else {
-            pending = 1;
-        }
+        first_actor ^= 1;
     }
-    first_actor ^= 1;
+    objects_dirty = 0;
 
     if (rebuild) {
         debug_objects = object_count;
@@ -433,28 +477,43 @@ void video_present(void)
     WaitForVBlank();
 
     if (banner_pending) {
-        dmaCopyVram((u8 *)banner->tiles, TEXT_GFX + INTERFACE_TILES * 16, banner_bytes);
+        dmaCopyVram((u8 *)banner->tiles, TEXT_GFX + BANNER_TILE * 16, banner_bytes);
         dmaCopyCGram((u8 *)banner->palette, 5 * 16, 32);
         budget += TEXT_ROWS * 64;
         banner_pending = 0;
     }
-    for (page = 0; page < 2; page++) {
-        actor = &actors[page];
-        if (actor->next && actor->next->bytes) {
-            dmaCopyVram((u8 *)actor->next->tiles, OBJ_GFX + page * OBJ_PAGE, actor->next->bytes);
-            dmaCopyCGram((u8 *)actor->definition->palette, 128 + page * 16, 32);
-        }
+    if (scroll_x != shown_scroll) {
+        bgSetScroll(0, scroll_x, 0);
+        shown_scroll = scroll_x;
     }
-    bgSetScroll(0, scroll_x, 0);
-    /* Leave room for OAM and NMI overhead even when both pose DMAs run. */
+    /* Flush text and banner clears before the larger pose uploads. */
     if (budget < 128) {
         budget = 128;
     }
-    for (i = 0; i < TEXT_ROWS && budget >= 64; i++) {
+    for (i = first_dirty; i <= last_dirty; i++) {
         if (dirty[i]) {
-            dmaCopyVram((u8 *)overlay[i], TEXT_MAP + i * TEXT_COLS, 64);
-            dirty[i] = 0;
-            budget -= 64;
+            if (budget >= 64) {
+                dmaCopyVram((u8 *)overlay[i], TEXT_MAP + i * TEXT_COLS, 64);
+                dirty[i] = 0;
+                budget -= 64;
+            } else {
+                pending = 1;
+                break;
+            }
+        }
+    }
+    first_dirty = i <= last_dirty ? i : TEXT_ROWS;
+    if (first_dirty == TEXT_ROWS) last_dirty = 0;
+    if (upload) {
+        for (actor = actors, page = 0; page < 2; actor++, page++) {
+            if (actor->next && actor->next->bytes) {
+                dmaCopyVram((u8 *)actor->next->tiles, OBJ_GFX + page * OBJ_PAGE, actor->next->bytes);
+                if (actor->palette != actor->definition->palette) {
+                    actor->palette = actor->definition->palette;
+                    dmaCopyCGram((u8 *)actor->palette, 128 + page * 16, 32);
+                }
+            }
+            actor->next = 0;
         }
     }
     audio_process();

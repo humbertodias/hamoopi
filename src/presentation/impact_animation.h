@@ -3,7 +3,7 @@
 
 #include "core/combat/fight_types.h"
 
-enum { IMPACT_SLOTS = 2 };
+enum { IMPACT_SLOTS = 2, IMPACT_FRAMES = 6 };
 
 typedef struct {
     FightS16 x;
