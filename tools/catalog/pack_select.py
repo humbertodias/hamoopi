@@ -178,9 +178,20 @@ def write_art(gfx, symbol, width, height, pixels, palette):
     pack_state.write_indexed(gfx / f"{symbol}.png", width, height, indices, palette)
 
 
-def write_versus(gfx, system):
+def write_source_art(gfx, symbol, width, height, pixels):
+    from PIL import Image
+
+    image = Image.new("RGBA", (width, height))
+    image.putdata([pixel if visible(pixel) else (0, 0, 0, 0) for pixel in pixels])
+    image.save(gfx / f"{symbol}.png")
+
+
+def write_versus(gfx, system, source_colors=False):
     backdrop = resize(system / "VS_SCREEN.png", 320, 224)
-    write_art(gfx, "versus_backdrop", 320, 224, backdrop, VS_BACKDROP_PALETTE)
+    if source_colors:
+        write_source_art(gfx, "versus_backdrop", 320, 224, backdrop)
+    else:
+        write_art(gfx, "versus_backdrop", 320, 224, backdrop, VS_BACKDROP_PALETTE)
 
     # The desktop places the 250x200 emblem at (195, 20) on its 640x480 screen.
     # Pad its scaled image to 128x96 so the plane can draw it at (96, 8).
@@ -192,7 +203,7 @@ def write_versus(gfx, system):
     write_art(gfx, "versus_emblem", 128, 96, emblem_cell, VS_EMBLEM_PALETTE)
 
 
-def pack(roster):
+def pack(roster, source_colors=False):
     gfx = pack_state.OUT_RES / "gfx"
     gfx.mkdir(parents=True, exist_ok=True)
     lines = []
@@ -207,12 +218,21 @@ def pack(roster):
         ("SPRITE", "select_mark_b", "sel_mark_p2.png", 16, 8),
         ("SPRITE", "select_map_marker", "spr_ponteiro.png", 16, 16),
     ):
-        write_art(gfx, symbol, width, height, resize(system / filename, width, height), UI_PALETTE)
+        pixels = resize(system / filename, width, height)
+        if source_colors:
+            write_source_art(gfx, symbol, width, height, pixels)
+        else:
+            write_art(gfx, symbol, width, height, pixels, UI_PALETTE)
         cell = f" {width // 8} {height // 8}" if kind == "SPRITE" else ""
         timer = " 0" if kind == "SPRITE" else ""
         lines.append(f'{kind} {symbol} "gfx/{symbol}.png"{cell} NONE{timer}\n')
 
-    write_versus(gfx, system)
+    if source_colors:
+        pixels = resize(system / "spr_cursor_historia.png", 32, 32)
+        write_source_art(gfx, "select_stage_cursor", 32, 32, pixels)
+        lines.append('SPRITE select_stage_cursor "gfx/select_stage_cursor.png" 4 4 NONE 0\n')
+
+    write_versus(gfx, system, source_colors)
     lines.extend((
         'IMAGE versus_backdrop "gfx/versus_backdrop.png" NONE\n',
         'IMAGE versus_emblem "gfx/versus_emblem.png" NONE\n',
@@ -221,12 +241,16 @@ def pack(roster):
     for number, name in enumerate(roster, start=1):
         folder = pack_state.CHARS / name
         mini = resize(folder / "000_01.png", 32, 32)
-        palette_sample = [mini[y * 32 + x] for y in range(0, 32, 2) for x in range(0, 32, 2)]
         portrait = resize(folder / "000_00.png", 128, 120)
-        palette = character_palette(portrait + palette_sample * 8)
+        if not source_colors:
+            palette_sample = [mini[y * 32 + x] for y in range(0, 32, 2) for x in range(0, 32, 2)]
+            palette = character_palette(portrait + palette_sample * 8)
         for label, width, height, pixels in (("mini", 32, 32, mini), ("portrait", 128, 120, portrait)):
             symbol = f"select_{label}{number}"
-            write_art(gfx, symbol, width, height, pixels, palette)
+            if source_colors:
+                write_source_art(gfx, symbol, width, height, pixels)
+            else:
+                write_art(gfx, symbol, width, height, pixels, palette)
             lines.append(f'SPRITE {symbol} "gfx/{symbol}.png" {width // 8} {height // 8} NONE 0\n')
 
     lines.append(pack_state.wav_manifest("cursor", "sounds/cursor.wav"))

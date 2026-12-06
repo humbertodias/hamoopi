@@ -1,0 +1,14 @@
+FROM ubuntu:24.04
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates software-properties-common \
+    && add-apt-repository -y ppa:dciabrin/ngdevkit \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends make pkg-config ngdevkit python3-pil lua5.4 zip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update && apt-get install -y --no-install-recommends sox \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workdir/platforms/neogeo
+CMD ["make", "rom"]

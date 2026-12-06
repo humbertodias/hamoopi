@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack the ROUND 1, 2, and 3 splashes.
+"""Pack the ROUND splashes.
 
 Desktop draws spr_splash_roundN.png (300x210) at (170, 80). The ROM keeps
 the brush circle, the word, and the digit, scaled into a 128x96 cell and
@@ -17,11 +17,11 @@ CELL_W = 128
 CELL_H = 96
 
 
-def main():
+def main(rounds=3):
     gfx = pack_state.OUT_RES / "gfx"
     gfx.mkdir(parents=True, exist_ok=True)
     lines = []
-    for number in (1, 2, 3):
+    for number in range(1, rounds + 1):
         src = pack_state.ROOT / "data" / "system" / f"spr_splash_round{number}.png"
         width, height, pixels = pack_fight.load_pixels(src)
         box = pack_fight.opaque_box(width, height, pixels)

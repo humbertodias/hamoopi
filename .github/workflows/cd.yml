@@ -220,9 +220,32 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-neogeo:
+    name: Build for Neo Geo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build Neo Geo ROM
+        run: make -C platforms/neogeo compile
+
+      - name: Package Neo Geo ROM
+        run: |
+          test -s platforms/neogeo/out/HAMOOPI.neo
+          zip -j HAMOOPI-neogeo-Release.zip platforms/neogeo/out/HAMOOPI.neo
+
+      - name: Upload artifact zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: HAMOOPI-neogeo-Release
+          path: HAMOOPI-neogeo-Release.zip
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: Create Release
-    needs: [build, build-switch, build-genesis, build-snes]
+    needs: [build, build-switch, build-genesis, build-snes, build-neogeo]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:

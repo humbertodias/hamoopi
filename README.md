@@ -28,6 +28,7 @@ Platforms
 - [Web (WebAssembly)](docs/WASM.md) — play online: https://humbertodias.github.io/hamoopi/
 - [Mega Drive / Genesis (SGDK + Docker)](docs/GENESIS.md). Tagged releases package the `HAMOOPI.bin` ROM in `HAMOOPI-genesis-Release.zip`. [GitHub Releases](https://github.com/humbertodias/hamoopi/releases)
 - [Super Nintendo (PVSnesLib + Docker)](docs/SNES.md). Tagged releases package the `HAMOOPI.sfc` ROM in `HAMOOPI-snes-Release.zip`.
+- [Neo Geo (ngdevkit + Docker)](docs/NEOGEO.md). Tagged releases package the `HAMOOPI.neo` ROM in `HAMOOPI-neogeo-Release.zip`.
 
 On Genesis and SNES, confirm both fighters, then choose the stage with **Left / Right** and **Start**. While the other player is still choosing, unlock a fighter with **Down** on Genesis or **Select** on SNES. After a match, press **Start** for a rematch or **Up + Start** to return to character select.
 
@@ -37,7 +38,7 @@ Desktop, Switch, WebAssembly, Genesis, and SNES share the settings for round cou
 
 The defaults are three rounds, 99 seconds, 1000 health and zero special meter. A rematch reapplies these starting settings. Between rounds of the same match, health refills and special meter carries over. Display, audio, and controller bindings are configured by each platform.
 
-The [Lua catalog](docs/CATALOG.md) defines match defaults and selects the fighters and stages. SDL builds read it at startup. The Genesis and SNES builds use it to generate the roster, art and match defaults that go into each ROM.
+The [Lua catalog](docs/CATALOG.md) defines match defaults and selects the fighters and stages. SDL builds read it at startup. The Genesis, SNES and Neo Geo builds use it to generate the roster, art and match defaults that go into each ROM.
 
 Use [the match settings tool](tools/match-settings/README.md) to import and export settings between `SETUP.lua` and Genesis or SNES SRAM saves. It is built with the desktop game and included in the Linux, Steam Deck, macOS and Windows release ZIPs.
 
@@ -51,13 +52,14 @@ Run these commands from the repository root with Docker running.
 | Web (WebAssembly) | `make -C platforms/wasm compile` | `build-wasm/HAMOOPI.html` | [Dockerfile.wasm](platforms/wasm/Dockerfile.wasm) |
 | Mega Drive / Genesis | `make -C platforms/genesis compile` | `platforms/genesis/out/rom.bin` | [Dockerfile.genesis](platforms/genesis/Dockerfile.genesis) |
 | Super Nintendo | `make -C platforms/snes compile` | `platforms/snes/out/HAMOOPI.sfc` | [Dockerfile.snes](platforms/snes/Dockerfile.snes) |
+| Neo Geo | `make -C platforms/neogeo compile` | `platforms/neogeo/out/HAMOOPI.neo` | [Dockerfile.neogeo](platforms/neogeo/Dockerfile.neogeo) |
 
 ### Project layout
 
 - `src/core/combat/` contains the shared simulation, match rules and settings codec.
 - `src/presentation/` contains shared camera, HUD and animation helpers.
 - `src/config/` contains the C Lua readers. `src/game/` contains the SDL application, including its scenes and SDL adapter.
-- `platforms/` contains the platform backends and build files. Genesis and SNES share their ROM roster code in `platforms/rom/`.
+- `platforms/` contains the platform backends and build files. Genesis, SNES and Neo Geo share their ROM roster code in `platforms/rom/`.
 - `data/` is the source for the Lua catalog, characters, stages and assets. The ROM builds use `tools/catalog/` to generate C and assets under each platform's `out/` directory.
 
 Run the core tests with a C compiler and CMake. Fixed C fixtures in `tests/fixtures/` make this build independent of SDL, Lua and the console SDKs.
