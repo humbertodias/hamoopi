@@ -292,7 +292,7 @@ def reduce_guile_tiles(indices):
     return result
 
 
-def pack_image(symbol, source, crop_x, crop_y, scaled_size=None, palette_kind="default"):
+def pack_image(symbol, source, crop_x, crop_y, scaled_size=None, palette_kind="default", source_colors=False):
     width, height, pixels = load_pixels(source)
     scaled_w, scaled_h = scaled_size or (width, height)
     if crop_x + CROP_W > scaled_w or crop_y + CROP_H > scaled_h:
@@ -303,6 +303,16 @@ def pack_image(symbol, source, crop_x, crop_y, scaled_size=None, palette_kind="d
         for y in range(crop_y, crop_y + CROP_H)
         for x in range(crop_x, crop_x + CROP_W)
     ]
+    out = OUT_RES / "gfx" / f"{symbol}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if source_colors:
+        from PIL import Image
+
+        image = Image.new("RGB", (CROP_W, CROP_H))
+        image.putdata(samples)
+        image.save(out)
+        return f'IMAGE {symbol} "gfx/{symbol}.png" NONE\n'
+
     if palette_kind == "guile":
         palette = GUILE_PALETTE
         colors = {color: nearest(color, palette) for color in set(samples)}
@@ -317,18 +327,16 @@ def pack_image(symbol, source, crop_x, crop_y, scaled_size=None, palette_kind="d
     tile_count = len({min(tile_flips(tile)) for tile in set(tile_pixels(indices))})
     if tile_count > STAGE_TILE_LIMIT:
         raise SystemExit(f"{symbol} uses {tile_count} background tiles, limit is {STAGE_TILE_LIMIT}")
-    out = OUT_RES / "gfx" / f"{symbol}.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
     write_indexed(out, CROP_W, CROP_H, indices, palette)
     print(f"{symbol}: {tile_count} of {STAGE_TILE_LIMIT} background tiles")
     return f'IMAGE {symbol} "gfx/{symbol}.png" NONE\n'
 
 
-def pack(stages, template, ryu):
+def pack(stages, template, ryu, source_colors=False):
     backgrounds = ROOT / "data" / "backgrounds"
     images = [
         pack_image(symbol, backgrounds / folder / "000_00.png", int(x), int(y),
-                   (int(width), int(height)) if width != "0" else None, palette)
+                   (int(width), int(height)) if width != "0" else None, palette, source_colors)
         for folder, _, symbol, _, _, _, _, x, y, width, height, palette, *_ in stages
     ]
     sounds = (

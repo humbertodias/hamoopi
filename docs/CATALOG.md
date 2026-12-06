@@ -4,7 +4,7 @@
 
 ## Match defaults and preferences
 
-`match` contains `rounds`, `time` in seconds, and two-element `health` and `special` lists in player order. These defaults take effect on Desktop, Switch and WebAssembly at startup, and on Genesis and SNES after rebuilding the ROM. A saved value in `SETUP.lua` or SRAM takes precedence. The settings transfer tool also reads defaults from `data/catalog.lua` next to `SETUP.lua`.
+`match` contains `rounds`, `time` in seconds, and two-element `health` and `special` lists in player order. These defaults take effect on Desktop, Switch and WebAssembly at startup, and on Genesis, SNES and Neo Geo after rebuilding the ROM. A saved value in `SETUP.lua` or SRAM takes precedence on platforms that use those formats. The settings transfer tool also reads defaults from `data/catalog.lua` next to `SETUP.lua`.
 
 ## Fighters and stages
 
@@ -26,14 +26,15 @@ Set `floor_y`, `left_x`, `right_x`, `p1_x` and `p2_x` in each stage's `config.lu
 
 For example, Background1 uses `ARENA = { floor_y = 240, left_x = 30, right_x = 687, p1_x = 278, p2_x = 438 }` on Desktop and `ROM_ARENA = { floor_y = 204, left_x = 30, right_x = 482, p1_x = 176, p2_x = 336 }` on Genesis and SNES. Existing stages without geometry tables use the original defaults for their platform.
 
-## Genesis and SNES
+## Cartridge builds
 
-The ROM builds run Lua on the build host, then generate the C roster, settings and packed assets. Use `make -C platforms/genesis compile` or `make -C platforms/snes compile` to pick up changes. Docker supplies Lua 5.4. A local ROM build can select the executable with `LUA=lua5.4`.
+The ROM builds run Lua on the build host, then generate the C roster, settings and packed assets. Rebuild with `make -C platforms/genesis compile`, `make -C platforms/snes compile`, or `make -C platforms/neogeo compile`. Docker supplies Lua 5.4. A local ROM build can select the executable with `LUA=lua5.4`.
 
 - A console fighter has `rom = "tpl"` or `rom = "ryu"`. The `ryu` entries specify `portrait` or a unique C identifier starting with `portrait_` in `hud`. Both console screens use display names of up to 15 printable ASCII characters. The catalog can list up to three console fighters because Genesis uses one selection palette per fighter.
 - `rom_profiles` defines the source fighter folder and packed states for each console combat profile. `RyuHD` uses its own portrait and shares the `RyuSSF2T` combat profile. The Ryu profile supplies the fireball sprites from state `701`. When a profile sets `tatsumaki` and has no state `710` sprites, the console packer builds the animation from existing poses and reads its settings from that folder.
 - The ROMs use the fighter Lua files for animation timing, collision boxes and special-move commands, damage, movement and projectile settings. They use the first hitbox and hurtbox per frame.
 - A stage with `rom = true` supplies a `ROM` table in its own `config.lua`. It defines a unique C `symbol` named `stage` or starting with `stage_`, Genesis map coordinates `map_x` and `map_y`, SNES text coordinates `snes_x` and `snes_y`, and source `crop_x` and `crop_y`. The packer crops a 512×224 image after applying optional `width` and `height`. Use the optional `palette` field to select `night` or `guile` processing.
+- The Neo Geo packer converts the original desktop artwork from `000_00.png` into regional sprite palettes using the same ROM crop and arena geometry.
 
 An entry without `rom` is available in SDL builds. Console content changes take effect after rebuilding the ROM. Player preferences remain in the same SRAM format.
 

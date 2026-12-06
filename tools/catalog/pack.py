@@ -100,7 +100,7 @@ def write_normal_hits(path, fighters):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=("genesis", "snes"))
+    parser.add_argument("platform", choices=("genesis", "snes", "neogeo"))
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     os.environ["HAMOOPI_PACK_ROOT"] = str(args.output.resolve())
@@ -121,9 +121,12 @@ def main():
     for kind, (folder, states, projectile, tatsumaki) in profiles.items():
         extras = [] if projectile == "-" else [f"own:{projectile}"]
         pack_state.pack(folder, states + extras, kind, tatsumaki, genesis_art=genesis)
-    pack_stage.pack(stages, profiles["tpl"][0], profiles["ryu"][0])
-    pack_select.pack([row[0] for row in fighters])
-    for splash in (pack_fight, pack_round, pack_win, pack_end):
+    neogeo = args.platform == "neogeo"
+    pack_stage.pack(stages, profiles["tpl"][0], profiles["ryu"][0], source_colors=neogeo)
+    pack_select.pack([row[0] for row in fighters], source_colors=neogeo)
+    pack_fight.main()
+    pack_round.main(5 if neogeo else 3)
+    for splash in (pack_win, pack_end):
         splash.main()
     pack_spark.pack()
     if genesis:
