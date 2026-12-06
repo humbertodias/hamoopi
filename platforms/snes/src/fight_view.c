@@ -1,4 +1,5 @@
 #include "fight_view.h"
+#include "platform_snes.h"
 #include "rom_roster.h"
 
 #include "presentation/combat_pose.h"
@@ -9,8 +10,10 @@ typedef struct {
     SnesSprite *ball;
     SnesSprite *shadow;
     const CombatPoseAnchor *anchors;
+    const CombatPoseAnchor *anchor;
     const SnesSpriteDefinition *const *definitions;
     u16 move_index;
+    u8 shadow_frame;
 } FighterSprites;
 
 extern const SnesSpriteDefinition *const ryu_sprites[];
@@ -21,6 +24,19 @@ static CombatView camera = {0, 1, {0, 0}};
 static const CombatPoseAnchor *projectile_anchor;
 static ImpactAnimation animations[IMPACT_SLOTS];
 static SnesSprite *impact_sprites;
+
+static u8 place_sprite(SnesSprite *sprite, u8 visible, u16 frame, s16 x, s16 y, u8 flipped) {
+    if (sprite->visible == visible && (!visible ||
+        (sprite->x == x && sprite->y == y && sprite->frame == frame && sprite->flipped == flipped))) {
+        return 0;
+    }
+    sprite->visible = visible;
+    sprite->x = x;
+    sprite->y = y;
+    sprite->frame = frame;
+    sprite->flipped = flipped;
+    return 1;
+}
 
 void fight_view_bind(u8 player, u8 kind, SnesSprite *body, SnesSprite *projectile, SnesSprite *shadow) {
     FighterSprites *view = &sprites[player];
@@ -46,34 +62,39 @@ s16 fight_view_camera(void) {
 }
 
 void fight_view_place(u8 player, const FighterRead *fighter) {
-    FighterSprites *view = &sprites[player];
+    FighterSprites *view = player ? &sprites[1] : &sprites[0];
     u16 move_index = fighter->move_index;
     CombatPose pose;
+    s16 shadow_y = fighter->floor_y - 8;
+    u8 pose_changed = view->move_index != move_index || (fighter->visible &&
+                      (!view->body->visible || view->body->frame != fighter->frame));
+    u8 dirty = pose_changed;
 
     if (view->move_index != move_index) {
+        u16 width;
         view->body->definition = view->definitions[move_index];
         view->move_index = move_index;
+        view->anchor = &view->anchors[move_index];
+        width = view->anchor->width;
+        view->shadow_frame = width < 64 ? 0 : width < 96 ? 1 : 2;
     }
-    combat_pose_body(fighter, &view->anchors[move_index], &camera, &pose);
-    view->body->visible = fighter->visible;
-    view->body->frame = fighter->frame;
-    view->body->flipped = pose.flipped;
-    view->body->x = pose.x;
-    view->body->y = pose.y;
+    combat_pose_body(fighter, view->anchor, &camera, &pose);
+    dirty |= place_sprite(view->body, fighter->visible, fighter->frame, pose.x, pose.y, pose.flipped);
+    if (camera.air_travel[player]) {
+        shadow_y += camera.air_travel[player] / 60;
+    }
+    dirty |= place_sprite(view->shadow, fighter->visible, view->shadow_frame,
+                          fighter->x - camera.camera_x - 16, shadow_y, 0);
 
-    view->shadow->visible = fighter->visible;
-    view->shadow->frame = view->anchors[move_index].width < 64 ? 0 :
-                          view->anchors[move_index].width < 96 ? 1 : 2;
-    view->shadow->x = fighter->x - camera.camera_x - 16;
-    view->shadow->y = fighter->floor_y - 8 + camera.air_travel[player] / 60;
-
-    view->ball->visible = fighter->projectile.visible;
-    if (view->ball->visible) {
+    if (fighter->projectile.visible) {
         combat_pose_projectile(&fighter->projectile, projectile_anchor, &camera, &pose);
-        view->ball->frame = fighter->projectile.frame;
-        view->ball->flipped = pose.flipped;
-        view->ball->x = pose.x;
-        view->ball->y = pose.y;
+        dirty |= place_sprite(view->ball, 1, fighter->projectile.frame, pose.x, pose.y, pose.flipped);
+    } else if (view->ball->visible) {
+        view->ball->visible = 0;
+        dirty = 1;
+    }
+    if (dirty) {
+        video_sprites_changed(pose_changed);
     }
 }
 
@@ -88,6 +109,7 @@ void hit_spark_clear(void) {
     for (i = 0; i < IMPACT_SLOTS; i++) {
         impact_sprites[i].visible = 0;
     }
+    video_sprites_changed(0);
 }
 
 void fight_emit_impact(FightS16 x, FightS16 y, FightU16 tier) {
@@ -96,16 +118,18 @@ void fight_emit_impact(FightS16 x, FightS16 y, FightU16 tier) {
 
 void hit_spark_place(s16 camera_x) {
     u8 i;
+    u8 dirty = 0;
     for (i = 0; i < IMPACT_SLOTS; i++) {
         ImpactAnimation *animation = &animations[i];
         SnesSprite *sprite = &impact_sprites[i];
-        impact_tick(animation);
-        sprite->visible = animation->active;
         if (animation->active) {
-            sprite->x = animation->x - camera_x;
-            sprite->y = animation->y;
-            sprite->frame = (animation->tier - 1) * IMPACT_FRAMES + animation->frame;
+            impact_tick(animation);
+            dirty |= place_sprite(sprite, animation->active, (animation->tier - 1) * IMPACT_FRAMES + animation->frame,
+                                  animation->x - camera_x, animation->y, 0);
         }
+    }
+    if (dirty) {
+        video_sprites_changed(0);
     }
 }
 

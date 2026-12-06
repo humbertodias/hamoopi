@@ -31,7 +31,7 @@ rom:
 		mkdir -p "$$work/src"; \
 		python3 "$(REPO)/tools/catalog/pack.py" snes "$$work"; \
 		SNES_BUILD_DIR="$$work" python3 tools/pack.py; \
-		cp src/*.[ch] $(ROM_SOURCES) "$$work/src/"; \
+		cp src/*.[ch] src/*.asm $(ROM_SOURCES) "$$work/src/"; \
 		$(MAKE) -C "$$work" -f ../../rom.mk REPO="$(REPO)"; \
 		mv "$$work/HAMOOPI.sym" "$$work/HAMOOPI.symfull" out/; \
 		mv "$$work/HAMOOPI.sfc" out/

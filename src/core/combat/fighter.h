@@ -5,6 +5,7 @@
 #include "fight_limits.h"
 #include "fight_motion.h"
 #include "moveset.h"
+#include "special_input.h"
 
 typedef struct Fighter {
     FightU8 player;
@@ -30,10 +31,11 @@ typedef struct Fighter {
     FightU8 knock_armed;
     FightS8 lado;
     FightS16 knock_hspeed;
-    /* Newest input is slot 1. Ages are the frames since the previous slot. */
-    FightS16 dir_slot[17];
-    FightS16 bt_slot[17];
-    FightU16 age_slot[17];
+    /* Circular input history. Ages are ticks since the preceding entry. */
+    FightS16 dir_slot[SPECIAL_INPUT_SLOTS];
+    FightS16 bt_slot[SPECIAL_INPUT_SLOTS];
+    FightU16 age_slot[SPECIAL_INPUT_SLOTS];
+    FightU8 input_head;
     FightU16 since_slot;
     FightU8 ball_on;
     FightS16 ball_x;
@@ -49,11 +51,21 @@ typedef struct Fighter {
     FightU16 held_input;
     FightU8 visible, fall_on_hit, single_hit;
     FightS16 left_edge, right_edge;
+    FightU16 move_index;
+    FightS16 floor_y;
 } Fighter;
 
 void fighter_init(Fighter *fighter, FightU8 player, const FightMoveset *moveset, FightS16 x, FightS8 lado);
 void fighter_init_on_stage(Fighter *fighter, FightU8 player, const FightMoveset *moveset, FightS16 x,
                           FightS8 lado, const FightArena *arena, FightS16 max_gap);
+
+static inline FightS16 fighter_y(const Fighter *fighter) {
+    return fighter->y_tenth == fighter->floor_tenth ? fighter->floor_y : (FightS16)(fighter->y_tenth / 10);
+}
+/* The external history is numbered newest first, starting at slot 1. */
+static inline FightU8 fighter_input_index(const Fighter *fighter, FightU8 slot) {
+    return (fighter->input_head + slot - 1) & (SPECIAL_INPUT_SLOTS - 1);
+}
 const FightMove *fighter_find_move(const FightMoveset *moveset, FightU16 id);
 const FightMove *fighter_move(const FightMoveset *moveset, FightU16 id);
 const FightMoveSettings *fighter_move_settings(const Fighter *fighter);

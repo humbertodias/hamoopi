@@ -42,6 +42,7 @@ void video_icon(u8 x, u8 y, u16 tile, u8 palette, u8 flipped);
 void video_hud_portraits(u8 left, u8 right);
 void video_banner(const BannerArt *art, u8 row);
 void video_meter(u8 x, u8 y, s16 value, s16 trail, u8 fill, u8 count, u8 reverse);
+void video_sprites_changed(u8 pose_changed);
 void video_bodies(SnesSprite *left, SnesSprite *right);
 void video_effects(SnesSprite *shots, SnesSprite *sparks, SnesSprite *shadows);
 void video_box(s16 x1, s16 y1, s16 x2, s16 y2, u8 color);

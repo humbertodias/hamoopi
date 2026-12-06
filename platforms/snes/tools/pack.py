@@ -127,7 +127,8 @@ def obj_frame(resources, name, image):
     def pack(x, y, slot_x, slot_y, size):
         nonlocal end
         tile = slot_y * 32 + slot_x * 2
-        pieces.extend((x, y, tile | (size == 32)))
+        # Bias the flipped offset to fit partial cells at the edge of a frame.
+        pieces.extend((x, image.width - size - x + 16, y, tile | (size == 32)))
         for dy in range(size // 8):
             for dx in range(size // 8):
                 start = (tile + dy * 16 + dx) * TILE_BYTES
@@ -154,7 +155,7 @@ def obj_frame(resources, name, image):
         return "{ 0, 0, 0, 0 }"
     tiles = resources.blob(f"{name}_tiles", atlas[:end])
     coords = resources.blob(f"{name}_pieces", bytes(pieces))
-    return f"{{ {tiles}, {coords}, {end}, {len(pieces) // 3} }}"
+    return f"{{ {tiles}, {coords}, {end}, {len(pieces) // 4} }}"
 
 
 def sprites(resources, name, entries):
@@ -176,10 +177,9 @@ def sprites(resources, name, entries):
                 if name == "portraits":
                     frame = frame.resize((80, 80), Image.Resampling.NEAREST)
                 frames.append(obj_frame(resources, f"{symbol}_frame_{len(frames)}", frame))
-        visual_width = 80 if name == "portraits" else w
         lines.extend((f"static const SnesObjFrame {symbol}_frames[] = {{",
                       *(f"    {frame}," for frame in frames), "};",
-                      f"const SnesSpriteDefinition {symbol} = {{ {symbol}_frames, {palette}, {visual_width} }};"))
+                      f"const SnesSpriteDefinition {symbol} = {{ {symbol}_frames, {palette} }};"))
         headers.append(f"extern const SnesSpriteDefinition {symbol};")
     if art:
         lines.extend((f"const SnesSpriteDefinition *const {name}_sprites[] = {{", *art, "};"))

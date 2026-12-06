@@ -7,7 +7,7 @@
 
 typedef struct {
     const u8 *tiles;
-    const u8 *pieces;
+    const u8 *pieces; /* Normal X, flipped X + 16, Y, tile with size in bit 0. */
     u16 bytes;
     u8 count;
 } SnesObjFrame;
@@ -15,7 +15,6 @@ typedef struct {
 typedef struct {
     const SnesObjFrame *frames;
     const u16 *palette;
-    u16 width;
 } SnesSpriteDefinition;
 
 typedef struct {
