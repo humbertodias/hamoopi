@@ -1,7 +1,7 @@
 #ifndef HAMOOPI_PRESENTATION_SOUND_CUES_H
 #define HAMOOPI_PRESENTATION_SOUND_CUES_H
 
-#include "../core/combat/fight_events.h"
+#include "core/combat/fight_events.h"
 
 enum {
     SOUND_CUE_ROUND1 = FIGHT_SOUND_COUNT,

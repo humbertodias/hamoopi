@@ -6,7 +6,7 @@
 #include "core/combat/fight_input.h"
 #include "core/combat/fight_limits.h"
 #include "core/combat/hit.h"
-#include "game_data/combat/roster.h"
+#include "fixtures/movesets.h"
 
 static int attacks, impacts, sparks;
 static int ascent, landings;

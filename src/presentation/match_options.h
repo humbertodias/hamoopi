@@ -1,7 +1,7 @@
 #ifndef HAMOOPI_MATCH_OPTIONS_H
 #define HAMOOPI_MATCH_OPTIONS_H
 
-#include "../core/combat/match_settings.h"
+#include "core/combat/match_settings.h"
 
 enum { MATCH_OPTION_LINE_SIZE = 22 };
 

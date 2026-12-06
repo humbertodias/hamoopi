@@ -1,7 +1,7 @@
 #ifndef HAMOOPI_IMPACT_ANIMATION_H
 #define HAMOOPI_IMPACT_ANIMATION_H
 
-#include "../core/combat/fight_types.h"
+#include "core/combat/fight_types.h"
 
 enum { IMPACT_SLOTS = 2 };
 

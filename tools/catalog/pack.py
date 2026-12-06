@@ -101,39 +101,49 @@ def write_normal_hits(path, fighters):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("genesis", "snes"))
-    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    if args.platform == "snes" and args.output is None:
-        parser.error("SNES requires a build directory")
-    output = args.output.resolve() if args.output else ROOT / "genesis/inc"
-    pack_root = output / "catalog" if args.platform == "snes" else ROOT
-    os.environ["HAMOOPI_PACK_ROOT"] = str(pack_root)
-    sys.path.insert(0, str(ROOT / "genesis/tools"))
+    os.environ["HAMOOPI_PACK_ROOT"] = str(args.output.resolve())
 
+    import pack_end
+    import pack_fight
+    import pack_round
     import pack_state
     import pack_stage
     import pack_select
+    import pack_win
 
     match, fighters, stages, profiles = load_catalog()
-    output.mkdir(parents=True, exist_ok=True)
-    write_normal_hits(output / "rom_normal_hits.h", fighters)
-    for path in (pack_state.OUT_DATA, pack_state.OUT_PRESENTATION):
-        path.mkdir(parents=True, exist_ok=True)
+    pack_state.OUT_INC.mkdir(parents=True, exist_ok=True)
+    write_normal_hits(pack_state.OUT_INC / "rom_normal_hits.h", fighters)
+    genesis = args.platform == "genesis"
     for kind, (folder, states, projectile, tatsumaki) in profiles.items():
         extras = [] if projectile == "-" else [f"own:{projectile}"]
-        pack_state.pack(folder, states + extras, kind, tatsumaki)
+        pack_state.pack(folder, states + extras, kind, tatsumaki, genesis_art=genesis)
     pack_stage.pack(stages, profiles["tpl"][0], profiles["ryu"][0])
     pack_select.pack([row[0] for row in fighters])
-    if args.platform == "genesis":
+    for splash in (pack_fight, pack_round, pack_win, pack_end):
+        splash.main()
+    if genesis:
+        sys.path.append(str(ROOT / "platforms/genesis/tools"))
+        import pack_bar_sp
+        import pack_clock
+        import pack_hud_bar
+        import pack_input
+        import pack_life
+        import pack_pips
         import pack_portrait
         import pack_shadow
+        import pack_spark
 
         portraits = sorted((hud, folder) for folder, _, kind, hud in fighters if kind == "ryu")
         pack_portrait.pack(portraits or [("portrait", profiles["ryu"][0])])
         for kind, (folder, states, projectile, tatsumaki) in profiles.items():
             extras = [] if projectile == "-" else [projectile]
             pack_shadow.pack(folder, states + extras, "shadow" if kind == "ryu" else "tpl", tatsumaki)
-    write_header(output / "rom_catalog.h", match, fighters, stages)
+        for resource in (pack_spark, pack_pips, pack_clock, pack_bar_sp, pack_hud_bar, pack_life, pack_input):
+            resource.pack()
+    write_header(pack_state.OUT_INC / "rom_catalog.h", match, fighters, stages)
 
 
 if __name__ == "__main__":

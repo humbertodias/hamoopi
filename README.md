@@ -47,7 +47,23 @@ Run these commands from the repository root with Docker running.
 
 | Platform | Command | Main output | Build image |
 | --- | --- | --- | --- |
-| Nintendo Switch | `make -C switch compile` | `build-switch/HAMOOPI.nro` | [Dockerfile.switch](switch/Dockerfile.switch) |
-| Web (WebAssembly) | `make -C wasm compile` | `build-wasm/HAMOOPI.html` | [Dockerfile.wasm](wasm/Dockerfile.wasm) |
-| Mega Drive / Genesis | `make -C genesis compile` | `genesis/out/rom.bin` | [Dockerfile.genesis](genesis/Dockerfile.genesis) |
-| Super Nintendo | `make -C snes compile` | `snes/out/HAMOOPI.sfc` | [Dockerfile.snes](snes/Dockerfile.snes) |
+| Nintendo Switch | `make -C platforms/switch compile` | `build-switch/HAMOOPI.nro` | [Dockerfile.switch](platforms/switch/Dockerfile.switch) |
+| Web (WebAssembly) | `make -C platforms/wasm compile` | `build-wasm/HAMOOPI.html` | [Dockerfile.wasm](platforms/wasm/Dockerfile.wasm) |
+| Mega Drive / Genesis | `make -C platforms/genesis compile` | `platforms/genesis/out/rom.bin` | [Dockerfile.genesis](platforms/genesis/Dockerfile.genesis) |
+| Super Nintendo | `make -C platforms/snes compile` | `platforms/snes/out/HAMOOPI.sfc` | [Dockerfile.snes](platforms/snes/Dockerfile.snes) |
+
+### Project layout
+
+- `src/core/combat/` contains the shared simulation, match rules and settings codec.
+- `src/presentation/` contains shared camera, HUD and animation helpers.
+- `src/config/` contains the C Lua readers. `src/game/` contains the SDL application, including its scenes and SDL adapter.
+- `platforms/` contains the platform backends and build files. Genesis and SNES share their ROM roster code in `platforms/rom/`.
+- `data/` is the source for the Lua catalog, characters, stages and assets. The ROM builds use `tools/catalog/` to generate C and assets under each platform's `out/` directory.
+
+Run the core tests with a C compiler and CMake. Fixed C fixtures in `tests/fixtures/` make this build independent of SDL, Lua and the console SDKs.
+
+```sh
+cmake -S tests -B build-core-tests
+cmake --build build-core-tests
+ctest --test-dir build-core-tests --output-on-failure
+```

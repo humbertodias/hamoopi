@@ -1,20 +1,20 @@
 # Super Nintendo
 
-The SNES port uses [PVSnesLib 4.8.0](https://github.com/alekmaul/pvsneslib/releases/tag/4.8.0). Its [platform backend](../src/backend/snes/platform_snes.c) handles controller input, VBlank timing and rendering. [The audio backend](../src/backend/snes/platform_snes_audio.c) streams sound effects to the SPC700.
+The SNES port uses [PVSnesLib 4.8.0](https://github.com/alekmaul/pvsneslib/releases/tag/4.8.0). Its [platform backend](../platforms/snes/src/platform_snes.c) handles controller input, VBlank timing and rendering. [The audio backend](../platforms/snes/src/platform_snes_audio.c) streams sound effects to the SPC700.
 
-Genesis and SNES share [fighter and stage selection, match rules, and combat simulation](../src/core/combat). The simulation accepts logical commands and produces fighter state and combat events. The [character data](../src/game_data/combat) supplies moves, timing and collision boxes. The [presentation helpers](../src/presentation) calculate screen positions, impact timing, and round announcements. Both consoles use the same artwork for the versus emblem and match announcements, with dimensions adapted to each screen.
+Genesis and SNES share [fighter and stage selection, match rules, and combat simulation](../src/core/combat). The simulation accepts logical commands and produces fighter state and combat events. The [Lua character data](../data/chars) supplies moves, timing and collision boxes. The [presentation helpers](../src/presentation) calculate screen positions, impact timing, and round announcements. Both consoles use the same artwork for the versus emblem and match announcements, with dimensions adapted to each screen.
 
-The combat code uses the same sound IDs on both ROMs. The [Genesis backend](../src/backend/genesis/platform_genesis.c) plays PCM through SGDK, and the SNES backend uses the corresponding BRR samples.
+The combat code uses the same sound IDs on both ROMs. The [Genesis backend](../platforms/genesis/src/platform_genesis.c) plays PCM through SGDK, and the SNES backend uses the corresponding BRR samples.
 
 ## Build and run
 
 With Docker running, build from the repository root.
 
 ```sh
-make -C snes compile
+make -C platforms/snes compile
 ```
 
-The first build compiles the SDK for the host architecture using [Dockerfile.snes](../snes/Dockerfile.snes). The ROM is written to `snes/out/HAMOOPI.sfc`. Load it in a SNES emulator or run `make -C snes run` with RetroArch and a SNES core installed. Set `RETROARCH` and `CORE` on the command line to override the defaults. Use `make -C snes clean` to remove generated files.
+The first build compiles the SDK for the host architecture using [Dockerfile.snes](../platforms/snes/Dockerfile.snes). The ROM is written to `platforms/snes/out/HAMOOPI.sfc`. Load it in a SNES emulator or run `make -C platforms/snes run` with RetroArch and a SNES core installed. Set `RETROARCH` and `CORE` on the command line to override the defaults. Use `make -C platforms/snes clean` to remove generated files.
 
 The ROM build reads the [shared Lua catalog](CATALOG.md) and the Lua files for fighters and stages. Rebuild the ROM to apply content edits.
 

@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build WebAssembly
-        run: make -C wasm compile
+        run: make -C platforms/wasm compile
 
       - name: Stage site
         run: |

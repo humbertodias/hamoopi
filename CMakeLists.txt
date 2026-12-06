@@ -61,7 +61,7 @@ if(NINTENDO_SWITCH)
     set(CMAKE_C_STANDARD 99)
     add_compile_definitions(NINTENDO_SWITCH SWITCH __SWITCH__)
 
-    include(${CMAKE_SOURCE_DIR}/cmake/SwitchTools.cmake)
+    include(${CMAKE_SOURCE_DIR}/platforms/switch/SwitchTools.cmake)
 
     # Stage RomFS contents next to the binary for elf2nro
     set(SWITCH_ROMFS_DIR "${CMAKE_BINARY_DIR}/romfs")
@@ -73,12 +73,12 @@ if(NINTENDO_SWITCH)
     file(COPY "${CMAKE_SOURCE_DIR}/README.md" DESTINATION "${SWITCH_ROMFS_DIR}")
     file(COPY "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION "${SWITCH_ROMFS_DIR}")
 
-    set(PLATFORM_HOST_SRC src/backend/switch/platform_switch.c)
+    set(PLATFORM_HOST_SRC platforms/switch/src/platform_switch.c)
     # Upstream SDL3 has no homebrew Switch driver. This branch is SDL 3.4 plus that port.
     set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/devkitPro/SDL.git)
     set(HAMOOPI_SDL_GIT_TAG switch-sdl-3.4)
 else()
-    set(PLATFORM_HOST_SRC src/backend/sdl/platform_host_default.c)
+    set(PLATFORM_HOST_SRC src/game/sdl/platform_host_default.c)
     set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/libsdl-org/SDL.git)
     set(HAMOOPI_SDL_GIT_TAG release-3.4.22)
 endif()
@@ -208,44 +208,35 @@ include(FetchContent)
 
     FetchContent_MakeAvailable(SDL3 SDL3_image SDL3_mixer SDL3_ttf)
 
-set(PLATFORM_BACKEND_SRC src/backend/sdl/platform_sdl3.c)
+set(PLATFORM_BACKEND_SRC src/game/sdl/platform_sdl3.c)
 include(cmake/Lua.cmake)
+add_subdirectory(src/core)
 
 # --- Biblioteca ---
 add_library(HAMOOPI_LIB STATIC
-        src/modules/input.c
-        src/desktop/catalog.c
-        src/desktop/combat.c
-        src/desktop/match_config.c
-        src/core/combat/chbox.c
-        src/core/combat/combat_read.c
-        src/core/combat/fight_input.c
-        src/core/combat/fighter.c
-        src/core/combat/hit.c
-        src/core/combat/match.c
-        src/core/combat/match_settings.c
-        src/core/combat/fight_motion.c
-        src/core/combat/fight_state.c
-        src/core/combat/special_input.c
-        src/core/combat/round.c
-        src/modules/collision.c
-        src/modules/player.c
-        src/modules/editor.c
-        src/game_loop/donation.c
-        src/game_loop/intro.c
-        src/game_loop/presentation.c
-        src/game_loop/play.c
-        src/game_loop/stage_select.c
-        src/game_loop/char_select.c
-        src/game_loop/options.c
-        src/game_loop/versus.c
-        src/game_loop/edit.c
+        src/game/input.c
+        src/game/catalog.c
+        src/game/combat.c
+        src/game/match_config.c
+        src/game/collision.c
+        src/game/player.c
+        src/game/editor.c
+        src/game/scenes/donation.c
+        src/game/scenes/intro.c
+        src/game/scenes/presentation.c
+        src/game/scenes/play.c
+        src/game/scenes/stage_select.c
+        src/game/scenes/char_select.c
+        src/game/scenes/options.c
+        src/game/scenes/versus.c
+        src/game/scenes/edit.c
         ${PLATFORM_BACKEND_SRC}
         ${PLATFORM_HOST_SRC}
 )
 
 # Satellites first: with static archives SDL3 must come after its users.
 target_link_libraries(HAMOOPI_LIB PUBLIC
+        HAMOOPI_CORE
         HAMOOPI_LUA_CONFIG
         SDL3_image::SDL3_image
         SDL3_mixer::SDL3_mixer
@@ -261,57 +252,11 @@ if(NINTENDO_SWITCH)
 endif()
 
 # --- Executável ---
-add_executable(HAMOOPI src/main.c)
+add_executable(HAMOOPI src/game/main.c)
 
 if(NOT NINTENDO_SWITCH)
     enable_testing()
-    add_executable(HAMOOPI_CHBOX_TEST tests/chbox_test.c src/core/combat/chbox.c)
-    target_include_directories(HAMOOPI_CHBOX_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME chbox COMMAND HAMOOPI_CHBOX_TEST)
-
-    add_executable(HAMOOPI_FIGHT_STATE_TEST tests/fight_state_test.c src/core/combat/fight_state.c)
-    target_include_directories(HAMOOPI_FIGHT_STATE_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME fight_state COMMAND HAMOOPI_FIGHT_STATE_TEST)
-
-    set(COMBAT_TEST_SOURCES
-            src/core/combat/chbox.c
-            src/core/combat/fight_input.c
-            src/core/combat/fight_motion.c
-            src/core/combat/fight_state.c
-            src/core/combat/fighter.c
-            src/core/combat/hit.c
-            src/core/combat/round.c
-            src/core/combat/special_input.c
-            src/game_data/combat/ryu_data.c
-            src/game_data/combat/tpl_data.c)
-    add_executable(HAMOOPI_COMBAT_CORE_TEST tests/combat_core_test.c ${COMBAT_TEST_SOURCES})
-    target_include_directories(HAMOOPI_COMBAT_CORE_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME combat_core COMMAND HAMOOPI_COMBAT_CORE_TEST)
-
-    add_executable(HAMOOPI_MATCH_TEST
-            tests/match_test.c
-            src/core/combat/combat_read.c
-            src/core/combat/match.c
-            src/core/combat/match_settings.c
-            src/game_data/presentation/ryu_poses.c
-            src/game_data/presentation/tpl_poses.c
-            src/presentation/combat_pose.c
-            src/presentation/match_display.c
-            ${COMBAT_TEST_SOURCES})
-    target_include_directories(HAMOOPI_MATCH_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME match COMMAND HAMOOPI_MATCH_TEST)
-
-    add_executable(HAMOOPI_SELECTION_TEST tests/selection_test.c src/core/combat/selection.c)
-    target_include_directories(HAMOOPI_SELECTION_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME selection COMMAND HAMOOPI_SELECTION_TEST)
-
-    add_executable(HAMOOPI_SPECIAL_INPUT_TEST tests/special_input_test.c src/core/combat/special_input.c)
-    target_include_directories(HAMOOPI_SPECIAL_INPUT_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME special_input COMMAND HAMOOPI_SPECIAL_INPUT_TEST)
-
-    add_executable(HAMOOPI_ROUND_TEST tests/round_test.c src/core/combat/round.c)
-    target_include_directories(HAMOOPI_ROUND_TEST PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    add_test(NAME round COMMAND HAMOOPI_ROUND_TEST)
+    add_subdirectory(tests)
 endif()
 
 if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN)
@@ -411,17 +356,17 @@ else()
                 -sINITIAL_MEMORY=134217728
                 "--preload-file=${CMAKE_SOURCE_DIR}/data@/data"
                 "--preload-file=${CMAKE_SOURCE_DIR}/SETUP.lua@/SETUP.lua"
-                "--shell-file=${CMAKE_SOURCE_DIR}/wasm/shell.html"
+                "--shell-file=${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html"
         )
         set_property(TARGET HAMOOPI APPEND PROPERTY LINK_DEPENDS
-                "${CMAKE_SOURCE_DIR}/wasm/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
+                "${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
     endif()
 
     if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
         install(FILES data/system/hamoopi_logo.png DESTINATION .)
         install(FILES ${CMAKE_BINARY_DIR}/hamoopi.desktop DESTINATION .)
         configure_file(
-                ${CMAKE_SOURCE_DIR}/cmake/hamoopi.desktop.in
+                ${CMAKE_SOURCE_DIR}/platforms/desktop/hamoopi.desktop.in
                 ${CMAKE_BINARY_DIR}/hamoopi.desktop
                 @ONLY
         )

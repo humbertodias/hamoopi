@@ -8,10 +8,10 @@ Play online: https://humbertodias.github.io/hamoopi/
 With Docker running, build from the repository root.
 
 ```bash
-make -C wasm compile
+make -C platforms/wasm compile
 ```
 
-The [Makefile](../wasm/Makefile) builds the Emscripten image and produces `HAMOOPI.html`, `HAMOOPI.js`, `HAMOOPI.wasm` and `HAMOOPI.data` in `build-wasm/`. `HAMOOPI.data` contains the preloaded `data/` and `SETUP.lua`. The default build type is `Release`. Set `CMAKE_BUILD_TYPE=Debug` to select a debug build or `JOBS=2` to limit parallel jobs.
+The [Makefile](../platforms/wasm/Makefile) builds the Emscripten image and produces `HAMOOPI.html`, `HAMOOPI.js`, `HAMOOPI.wasm` and `HAMOOPI.data` in `build-wasm/`. `HAMOOPI.data` contains the preloaded `data/` and `SETUP.lua`. The default build type is `Release`. Set `CMAKE_BUILD_TYPE=Debug` to select a debug build or `JOBS=2` to limit parallel jobs.
 
 ## Run locally
 
@@ -26,4 +26,4 @@ Settings changed in the game are kept in memory only and reset on reload. Audio 
 
 ## GitHub Pages
 
-The [Pages workflow](../.github/workflows/pages.yml) runs `make -C wasm compile`, publishes `HAMOOPI.html` as `index.html`, and includes the other three files alongside it. It runs on pushes to `main` or `master` and supports manual runs.
+The [Pages workflow](../.github/workflows/pages.yml) runs `make -C platforms/wasm compile`, publishes `HAMOOPI.html` as `index.html`, and includes the other three files alongside it. It runs on pushes to `main` or `master` and supports manual runs.

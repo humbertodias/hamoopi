@@ -4,7 +4,7 @@
 
 #include "config/lua_config.h"
 #include "config/match_catalog.h"
-#include "desktop/match_config_keys.h"
+#include "config/match_config_keys.h"
 
 #include <errno.h>
 #include <limits.h>
