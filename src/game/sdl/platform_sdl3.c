@@ -348,7 +348,6 @@ int platform_init(void) {
         if (base) {
             strncpy(g_base_path, base, sizeof(g_base_path) - 1);
             g_base_path[sizeof(g_base_path) - 1] = '\0';
-            SDL_free((void *)base);
         }
     }
 

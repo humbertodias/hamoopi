@@ -1,0 +1,15 @@
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates clang-18 cmake curl git lld-18 llvm-18 make pkg-config unzip zip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip -o /tmp/ps5-sdk.zip \
+    && echo '2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2  /tmp/ps5-sdk.zip' | sha256sum -c - \
+    && unzip -q /tmp/ps5-sdk.zip -d /opt && rm /tmp/ps5-sdk.zip
+
+ENV PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+ENV LLVM_CONFIG=/usr/bin/llvm-config-18
+
+WORKDIR /src
+CMD ["make", "-C", "platforms/ps5", "package"]

@@ -25,6 +25,7 @@ Platforms
 ---------
 
 - [Nintendo Switch (homebrew)](docs/SWITCH.md)
+- [PlayStation 5 (homebrew)](docs/PS5.md)
 - [Web (WebAssembly)](docs/WASM.md) — play online: https://humbertodias.github.io/hamoopi/
 - [Mega Drive / Genesis (SGDK + Docker)](docs/GENESIS.md). Tagged releases package the `HAMOOPI.bin` ROM in `HAMOOPI-genesis-Release.zip`. [GitHub Releases](https://github.com/humbertodias/hamoopi/releases)
 - [Super Nintendo (PVSnesLib + Docker)](docs/SNES.md). Tagged releases package the `HAMOOPI.sfc` ROM in `HAMOOPI-snes-Release.zip`.
@@ -34,7 +35,7 @@ On Genesis and SNES, confirm both fighters, then choose the stage with **Left / 
 
 ### Match settings
 
-Desktop, Switch, WebAssembly, Genesis, and SNES share the settings for round count, time, and starting health and special meter for each player. Desktop, Switch, and WebAssembly read the `CONFIG` table in `SETUP.lua`. Genesis and SNES use cartridge SRAM. On either console, Player 1 opens the settings with **Up + Start** before either fighter is confirmed.
+Desktop, Switch, PS5, WebAssembly, Genesis, and SNES share the settings for round count, time, and starting health and special meter for each player. Desktop, Switch, PS5, and WebAssembly read the `CONFIG` table in `SETUP.lua`. Genesis and SNES use cartridge SRAM. On either console, Player 1 opens the settings with **Up + Start** before either fighter is confirmed.
 
 The defaults are three rounds, 99 seconds, 1000 health and zero special meter. A rematch reapplies these starting settings. Between rounds of the same match, health refills and special meter carries over. Display, audio, and controller bindings are configured by each platform.
 
@@ -48,6 +49,7 @@ Run these commands from the repository root with Docker running.
 
 | Platform | Command | Main output | Build image |
 | --- | --- | --- | --- |
+| PlayStation 5 | `make -C platforms/ps5 compile` | `platforms/ps5/out/HAMOOPI/` and `HAMOOPI-ps5-Release.zip` | [Dockerfile.ps5](platforms/ps5/Dockerfile.ps5) |
 | Nintendo Switch | `make -C platforms/switch compile` | `build-switch/HAMOOPI.nro` | [Dockerfile.switch](platforms/switch/Dockerfile.switch) |
 | Web (WebAssembly) | `make -C platforms/wasm compile` | `build-wasm/HAMOOPI.html` | [Dockerfile.wasm](platforms/wasm/Dockerfile.wasm) |
 | Mega Drive / Genesis | `make -C platforms/genesis compile` | `platforms/genesis/out/rom.bin` | [Dockerfile.genesis](platforms/genesis/Dockerfile.genesis) |

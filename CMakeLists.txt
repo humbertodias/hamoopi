@@ -5,6 +5,16 @@ set(ICON_NAME "hamoopi")
 
 option(STEAMDECK "Build specifically for Steam Deck (SteamOS)" OFF)
 option(NINTENDO_SWITCH "Build for Nintendo Switch homebrew (devkitPro)" OFF)
+option(HAMOOPI_PS5 "Build for PlayStation 5 homebrew" OFF)
+
+if(PS5 AND PROSPERO)
+    set(HAMOOPI_PS5 ON)
+elseif(HAMOOPI_PS5)
+    message(FATAL_ERROR "HAMOOPI_PS5 requires the PS5 payload SDK's prospero.cmake toolchain")
+endif()
+if(HAMOOPI_PS5 AND (NINTENDO_SWITCH OR SWITCH OR STEAMDECK OR EMSCRIPTEN))
+    message(FATAL_ERROR "The PS5 build cannot be combined with another platform target")
+endif()
 
 # Toolchain sets SWITCH / NINTENDO_SWITCH when using DevkitA64Libnx.cmake
 if(SWITCH)
@@ -26,7 +36,9 @@ endif()
 
 # --- Global static configuration ---
 set(BUILD_SHARED_LIBS OFF)
-set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+if(NOT HAMOOPI_PS5)
+    set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+endif()
 set(CMAKE_FIND_FRAMEWORK NEVER)
 set(CMAKE_FIND_APPBUNDLE NEVER)
 
@@ -77,6 +89,13 @@ if(NINTENDO_SWITCH)
     # Upstream SDL3 has no homebrew Switch driver. This branch is SDL 3.4 plus that port.
     set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/devkitPro/SDL.git)
     set(HAMOOPI_SDL_GIT_TAG switch-sdl-3.4)
+elseif(HAMOOPI_PS5)
+    set(PLATFORM_HOST_SRC platforms/ps5/src/platform_ps5.c)
+    # Use the port's native software framebuffer without external GL packages.
+    set(SDL_OPENGL OFF CACHE BOOL "" FORCE)
+    set(SDL_OPENGLES OFF CACHE BOOL "" FORCE)
+    set(SDL_VULKAN OFF CACHE BOOL "" FORCE)
+    set(SDL_GPU OFF CACHE BOOL "" FORCE)
 else()
     set(PLATFORM_HOST_SRC src/game/sdl/platform_host_default.c)
     set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/libsdl-org/SDL.git)
@@ -130,7 +149,7 @@ include(FetchContent)
     FetchContent_MakeAvailable(libpng)
 
     # --- Audio and video backends (Linux) ---
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
         if(STEAMDECK)
             set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
             set(SDL_PULSEAUDIO ON CACHE BOOL "" FORCE)
@@ -153,10 +172,17 @@ include(FetchContent)
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 
-    FetchContent_Declare(SDL3
+    if(HAMOOPI_PS5)
+        FetchContent_Declare(SDL3
+            URL https://codeload.github.com/OpenAGC/SDL3/tar.gz/37ff89ab9233e49a39b362b2023cab64520d9cca
+            URL_HASH SHA256=d8296a8967f92f5e263151b54c2a33da084a7b8d7b423b8bddf6f6e51946d574
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    else()
+        FetchContent_Declare(SDL3
             GIT_REPOSITORY ${HAMOOPI_SDL_GIT_REPOSITORY}
             GIT_TAG ${HAMOOPI_SDL_GIT_TAG}
             GIT_SHALLOW TRUE)
+    endif()
     FetchContent_Declare(SDL3_image
             GIT_REPOSITORY https://github.com/libsdl-org/SDL_image.git
             GIT_TAG release-3.4.10
@@ -254,12 +280,12 @@ endif()
 # --- Executável ---
 add_executable(HAMOOPI src/game/main.c)
 
-if(NOT NINTENDO_SWITCH)
+if(NOT NINTENDO_SWITCH AND NOT HAMOOPI_PS5)
     enable_testing()
     add_subdirectory(tests)
 endif()
 
-if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN)
+if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
     add_subdirectory(tools/match-settings)
 endif()
 
@@ -338,10 +364,14 @@ else()
         )
     endif()
 
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
         target_link_libraries(HAMOOPI
                 asound
         )
+    endif()
+
+    if(HAMOOPI_PS5)
+        set_target_properties(HAMOOPI PROPERTIES SUFFIX ".elf")
     endif()
 
     if(EMSCRIPTEN)
@@ -362,7 +392,7 @@ else()
                 "${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
     endif()
 
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
         install(FILES data/system/hamoopi_logo.png DESTINATION .)
         install(FILES ${CMAKE_BINARY_DIR}/hamoopi.desktop DESTINATION .)
         configure_file(
@@ -372,7 +402,7 @@ else()
         )
     endif()
 
-    install(TARGETS HAMOOPI RUNTIME DESTINATION .)
-    install(DIRECTORY data DESTINATION .)
-    install(FILES SETUP.lua README.md LICENSE DESTINATION .)
+    install(TARGETS HAMOOPI RUNTIME DESTINATION . COMPONENT HAMOOPI_Runtime)
+    install(DIRECTORY data DESTINATION . COMPONENT HAMOOPI_Runtime)
+    install(FILES SETUP.lua README.md LICENSE DESTINATION . COMPONENT HAMOOPI_Runtime)
 endif()
