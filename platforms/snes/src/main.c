@@ -13,6 +13,7 @@
 #include "rom_roster.h"
 #include "selection.h"
 #include "platform_snes.h"
+#include "video_art.h"
 
 enum { PLAYER_COUNT = 2 };
 
@@ -79,8 +80,8 @@ static void draw_selection(const Selection *selection)
     video_clear_row(24);
     video_text(1, 17, console_fighter_names[selected[0]], TEXT_BLUE);
     video_text(17, 17, console_fighter_names[selected[1]], TEXT_RED);
-    video_text(slots[selected[0]], 19, selection->locked[0] ? "*" : "1", TEXT_BLUE);
-    video_text(slots[selected[1]], 24, selection->locked[1] ? "*" : "2", TEXT_RED);
+    video_icon(slots[selected[0]], 19, selection->locked[0] ? UI_SELECT_LOCK_A : UI_SELECT_CURSOR_A, TEXT_BLUE, 0);
+    video_icon(slots[selected[1]], 24, selection->locked[1] ? UI_SELECT_LOCK_B : UI_SELECT_CURSOR_B, TEXT_RED, 0);
 }
 
 static void draw_stage(u8 slot)
@@ -89,7 +90,7 @@ static void draw_stage(u8 slot)
     for (i = 0; i < CONSOLE_STAGE_COUNT; i++) {
         video_clear_row(stage_map[i][1]);
     }
-    video_text(stage_map[slot][0], stage_map[slot][1], "+", TEXT_YELLOW);
+    video_icon(stage_map[slot][0], stage_map[slot][1], UI_STAGE_MARK, TEXT_YELLOW, 0);
     video_clear_row(23);
     video_center(23, console_stage_names[slot], TEXT_YELLOW);
 }
@@ -258,9 +259,7 @@ static void draw_hud(u16 seconds, u8 refresh)
     static u8 last_wins[2];
     char digits[3];
     char stock[2];
-    char wins[4];
-
-    u8 i;
+    u8 i, pip;
     const FighterRead *fighter;
 
     if (refresh || seconds != last_seconds) {
@@ -274,7 +273,7 @@ static void draw_hud(u16 seconds, u8 refresh)
     for (i = 0; i < PLAYER_COUNT; i++) {
         fighter = &reading[i];
         if (refresh || fighter->energy != last_life[i] || fighter->red_energy != last_red[i]) {
-            video_meter(i ? 18 : 1, 1, fighter->energy, fighter->red_energy, METER_LIFE, 13, !i);
+            video_meter(i ? 18 : 3, 1, fighter->energy, fighter->red_energy, METER_LIFE, 11, !i);
             last_life[i] = fighter->energy;
             last_red[i] = fighter->red_energy;
         }
@@ -285,11 +284,10 @@ static void draw_hud(u16 seconds, u8 refresh)
             last_special[i] = fighter->special;
         }
         if (refresh || match.wins[i] != last_wins[i]) {
-            wins[0] = match.wins[i] >= 1 ? '*' : ' ';
-            wins[1] = match.wins[i] >= 2 ? '*' : ' ';
-            wins[2] = match.wins[i] >= 3 ? '*' : ' ';
-            wins[3] = 0;
-            video_text(i ? 28 : 1, 3, wins, TEXT_YELLOW);
+            for (pip = 0; pip < round_wins_needed(rules.round_limit); pip++) {
+                video_icon(i ? 30 - pip : 1 + pip, 3,
+                           pip < match.wins[i] ? UI_PIP_WIN : UI_PIP_EMPTY, TEXT_YELLOW, i);
+            }
             last_wins[i] = match.wins[i];
         }
     }
@@ -416,6 +414,11 @@ static void play_match(void)
     shown_input[0] = shown_input[1] = 0xffff;
     setup.arena = &console_stage_arenas[selected_stage];
     video_scene(stages[selected_stage], (setup.arena->width - SCREEN_W) / 2);
+    video_hud_portraits(selected[0], selected[1]);
+    video_icon(2, 1, UI_BAR_CAP, METER_LIFE, 0);
+    video_icon(14, 1, UI_BAR_CAP, METER_LIFE, 1);
+    video_icon(17, 1, UI_BAR_CAP, METER_LIFE, 0);
+    video_icon(29, 1, UI_BAR_CAP, METER_LIFE, 1);
     video_bodies(&bodies[0], &bodies[1]);
     video_effects(shots, sparks, shadows);
     hit_spark_init(sparks);

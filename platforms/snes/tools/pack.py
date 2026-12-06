@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(os.environ["SNES_BUILD_DIR"])
 CATALOG_RES = OUT / "res"
 TILE_BYTES = 32
+SYSTEM_ART = ROOT / "data" / "system"
 
 
 def tile_data(image):
@@ -77,6 +78,38 @@ def asset(path):
 def manifest(name):
     return [shlex.split(line) for line in asset(f"{name}.res").read_text().splitlines()
             if line and not line.startswith("#")]
+
+
+def rgba_art(image):
+    rgba = image.convert("RGBA")
+    if image.mode == "P" and "transparency" in image.info:
+        return rgba
+    rgba.putdata([(r, g, b, 0 if r > 248 and g < 8 and b > 248 else a)
+                  for r, g, b, a in rgba.getdata()])
+    return rgba
+
+
+def index_art(images):
+    colors = [pixel[:3] for image in images for pixel in image.getdata() if pixel[3] >= 128]
+    sample = Image.new("RGB", (len(colors) or 1, 1))
+    if colors:
+        sample.putdata(colors)
+    palette = sample.quantize(colors=15).getpalette()[:45]
+    rgb = list(zip(palette[0::3], palette[1::3], palette[2::3]))
+    indices = {color: 1 + min(range(len(rgb)), key=lambda i: sum((a - b) ** 2 for a, b in zip(color, rgb[i])))
+               for color in set(colors)}
+    indexed = []
+    for image in images:
+        result = Image.new("P", image.size)
+        result.putpalette([0, 0, 0] + palette)
+        result.putdata([indices[pixel[:3]] if pixel[3] >= 128 else 0 for pixel in image.getdata()])
+        indexed.append(result)
+    return indexed
+
+
+def art_tiles(image):
+    return b"".join(tile_data(image.crop((x, y, x + 8, y + 8)))
+                    for y in range(0, image.height, 8) for x in range(0, image.width, 8))
 
 
 def obj_frame(resources, name, image):
@@ -182,27 +215,19 @@ def banner(resources, name, image):
     width, height = (image.width + 7) // 8, (image.height + 7) // 8
     pixels = Image.new("P", (width * 8, height * 8))
     pixels.paste(image, ((pixels.width - image.width) // 2, (pixels.height - image.height) // 2))
-    data = b"".join(tile_data(pixels.crop((x, y, x + 8, y + 8)))
-                    for y in range(0, pixels.height, 8) for x in range(0, pixels.width, 8))
-    tiles = resources.blob(f"{name}_tiles", data)
+    tiles = resources.blob(f"{name}_tiles", art_tiles(pixels))
     palette = resources.blob(f"{name}_palette", indexed_palette(image).ljust(32, bytes(1)), "u16")
     return f"const BannerArt {name} = {{ {tiles}, {palette}, {width}, {height} }};"
 
 
 def fighter_slots(entries):
-    strip = Image.new("RGBA", (112, 24))
+    strip = Image.new("RGBA", (112, 32))
+    slot = rgba_art(Image.open(asset("gfx/select_slot.png")))
     for index, (_, _, path, *_) in enumerate(entries):
-        image = Image.open(asset(path))
-        # Applying the alpha before resizing preserves each console sprite's transparent index.
-        mask = Image.frombytes("L", image.size, bytes(255 if color else 0 for color in image.getdata()))
-        sprite = image.convert("RGBA")
-        sprite.putalpha(mask)
-        strip.alpha_composite(sprite.resize((24, 24), Image.Resampling.NEAREST), (4 + index * 40, 0))
-    colors = strip.convert("RGB").quantize(colors=15, dither=Image.Dither.NONE)
-    result = Image.new("P", strip.size)
-    result.putpalette([0, 0, 0] + colors.getpalette()[:45])
-    result.putdata([index + 1 if alpha else 0 for index, alpha in zip(colors.getdata(), strip.getchannel("A").getdata())])
-    return result
+        sprite = rgba_art(Image.open(asset(path)))
+        strip.alpha_composite(slot, (index * 40, 0))
+        strip.alpha_composite(sprite.resize((24, 24), Image.Resampling.NEAREST), (4 + index * 40, 4))
+    return index_art([strip])[0]
 
 
 def banners(resources):
@@ -219,7 +244,7 @@ def banners(resources):
     resources.source("banners", ["platform_snes.h"], lines)
 
 
-def interface(resources):
+def interface(resources, miniatures, header):
     font = ImageFont.load_default_imagefont()
     glyphs = bytearray(TILE_BYTES)
     for char in range(32, 127):
@@ -240,27 +265,109 @@ def interface(resources):
                 draw.rectangle((0, 1, fill - 1, 6), fill=1)
                 draw.rectangle((0, 1, fill - 1, 1), fill=2)
             glyphs += tile_data(tile)
+    for name, path in (
+        ("PIP_EMPTY", SYSTEM_ART / "spr_mold_results.png"),
+        ("PIP_WIN", SYSTEM_ART / "spr_result_win.png"),
+        ("SELECT_CURSOR_A", asset("gfx/select_cursor_a.png")),
+        ("SELECT_CURSOR_B", asset("gfx/select_cursor_b.png")),
+        ("SELECT_LOCK_A", asset("gfx/select_mark_a.png")),
+        ("SELECT_LOCK_B", asset("gfx/select_mark_b.png")),
+        ("STAGE_MARK", asset("gfx/select_map_marker.png")),
+    ):
+        image = rgba_art(Image.open(path))
+        if name == "STAGE_MARK":
+            image = image.crop(image.getbbox())
+        image = image.resize((8, 8), Image.Resampling.BOX)
+        icon = Image.new("P", (8, 8))
+        shades = []
+        for r, g, b, alpha in image.getdata():
+            brightness = max(r, g, b)
+            shade = 1
+            if name == "PIP_EMPTY":
+                shade = 3 if brightness >= 76 else 0
+            elif name in ("PIP_WIN", "STAGE_MARK") and brightness >= 155:
+                shade = 2
+            shades.append(shade if alpha >= 40 else 0)
+        icon.putdata(shades)
+        header.append(f"#define UI_{name} {len(glyphs) // TILE_BYTES}")
+        glyphs += tile_data(icon)
+    cap = Image.new("P", (8, 8))
+    draw = ImageDraw.Draw(cap)
+    draw.line((4, 0, 7, 0), fill=3)
+    draw.line((3, 1, 3, 6), fill=1)
+    draw.line((4, 7, 7, 7), fill=5)
+    header.append(f"#define UI_BAR_CAP {len(glyphs) // TILE_BYTES}")
+    glyphs += tile_data(cap)
+    header.append(f"#define INTERFACE_TILES {len(glyphs) // TILE_BYTES}")
     resources.blob("interface_tiles", glyphs)
 
-    # Five OBJ rows at the end of page A are reserved for static effects.
-    effects = Image.new("P", (128, 32))
-    draw = ImageDraw.Draw(effects)
-    draw.ellipse((0, 6, 31, 11), fill=1)
-    for phase in range(3):
-        x = 32 + phase * 16
-        draw.ellipse((x + phase, 3, x + 15 - phase, 12), fill=2)
-        draw.ellipse((x + 3, 5, x + 12, 10), fill=3)
-        draw.line((x + 5, 7, x + 12, 7), fill=4, width=2)
-    draw.polygon(((89, 1), (90, 6), (95, 7), (90, 9), (88, 14), (86, 9),
-                  (81, 8), (86, 6)), fill=6)
-    draw.polygon(((87, 6), (91, 8), (87, 10), (85, 8)), fill=4)
-    draw.line((96, 0, 111, 0), fill=7)
-    draw.line((112, 0, 112, 15), fill=7)
-    data = bytearray()
-    for y in range(0, effects.height, 8):
-        for x in range(0, effects.width, 8):
-            data += tile_data(effects.crop((x, y, x + 8, y + 8)))
-    resources.blob("effect_tiles", data)
+    portraits = []
+    for i, (_, _, path, *_) in enumerate(miniatures):
+        art = rgba_art(Image.open(asset(path))).resize((16, 16), Image.Resampling.NEAREST)
+        portraits.append(banner(resources, f"hud_portrait_{i}", index_art([art])[0]))
+    portraits.append("const BannerArt *const hud_portraits[] = { " + ", ".join(
+        f"&hud_portrait_{i}" for i, _ in enumerate(miniatures)) + " };")
+    resources.source("hud_art", ["platform_snes.h"], portraits)
+
+
+def sprite_frames(entry):
+    _, _, path, width, height, *_ = entry
+    sheet = rgba_art(Image.open(asset(path)))
+    w, h = int(width) * 8, int(height) * 8
+    return [sheet.crop((x, y, x + w, y + h))
+            for y in range(0, sheet.height, h) for x in range(0, sheet.width, w)]
+
+
+def effects(resources, header):
+    # An actor uses the first ten tile rows of each OBSEL page. Put effects in the
+    # six remaining rows and upload them once while the screen is blank.
+    pages = [Image.new("P", (128, 48)) for _ in range(2)]
+    cell_count = 0
+
+    def place(image):
+        nonlocal cell_count
+        page, cell = divmod(cell_count, 24)
+        row, col = divmod(cell, 8)
+        cells = image.width // 16
+        if page >= len(pages) or col + cells > 8:
+            raise ValueError("Static SNES effects exceed the reserved OBJ space")
+        pages[page].paste(image, (col * 16, row * 16))
+        cell_count += cells
+        return page * 256 + 160 + row * 32 + col * 2
+
+    projectile = sprite_frames(next(row for row in manifest("ryu") if row[1] == "ryu_701"))
+    packed_count = min(len(projectile), 10)
+    shots = index_art([projectile[i * len(projectile) // packed_count].resize((32, 16), Image.Resampling.BOX)
+                       for i in range(packed_count)])
+    projectile_tiles = [place(shot) for shot in shots]
+    resources.blob("projectile_palette", indexed_palette(shots[0]), "u16")
+    projectile_tiles = [projectile_tiles[i * packed_count // len(projectile)] for i in range(len(projectile))]
+
+    shadow_tiles = []
+    for width in (18, 24, 32):
+        shadow = Image.new("P", (32, 16))
+        ImageDraw.Draw(shadow).ellipse(((32 - width) // 2, 6, (32 + width) // 2 - 1, 11), fill=1)
+        shadow_tiles.append(place(shadow))
+
+    spark_frames = []
+    for size, entry in zip((12, 14, 16), manifest("spark")):
+        for frame in sprite_frames(entry):
+            frame.thumbnail((size, size), Image.Resampling.BOX)
+            canvas = Image.new("RGBA", (16, 16))
+            canvas.paste(frame, ((16 - frame.width) // 2, (16 - frame.height) // 2))
+            spark_frames.append(canvas)
+    sparks = index_art(spark_frames)
+    spark_tiles = [place(spark) for spark in sparks]
+    resources.blob("spark_palette", indexed_palette(sparks[0]), "u16")
+
+    for name, coords in (("BOX_HORIZONTAL", (0, 0, 15, 0)), ("BOX_VERTICAL", (0, 0, 0, 15))):
+        tile = Image.new("P", (16, 16))
+        ImageDraw.Draw(tile).line(coords, fill=7)
+        header.append(f"#define OBJ_{name} {place(tile)}")
+    for i, page in enumerate(pages):
+        resources.blob(f"effect_tiles_{i}", art_tiles(page))
+    for name, tiles in (("projectile", projectile_tiles), ("shadow", shadow_tiles), ("spark", spark_tiles)):
+        header.append(f"static const u16 {name}_obj_tiles[] = {{ " + ", ".join(map(str, tiles)) + " };")
 
 
 def encode_sound(path, output):
@@ -319,7 +426,11 @@ def main():
                for group in ("stage", "select_mini") for kind, name, path, *_ in manifest(group)
                if kind == "IMAGE" and name not in ("select_slot", "select_stage_banner", "versus_emblem")]
     resources.source("screens", ["platform_snes.h"], screens)
-    interface(resources)
+    header = ["#ifndef HAMOOPI_SNES_VIDEO_ART_H", "#define HAMOOPI_SNES_VIDEO_ART_H"]
+    miniatures = [entry for entry in manifest("select_mini") if entry[1].startswith("select_mini")]
+    interface(resources, miniatures, header)
+    effects(resources, header)
+    (OUT / "video_art.h").write_text("\n".join(header + ["#endif", ""]))
     banners(resources)
     audio(resources)
     resources.finish()

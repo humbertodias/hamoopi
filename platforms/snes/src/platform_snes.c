@@ -7,13 +7,16 @@
 #include "core/combat/fight_input.h"
 #include "core/combat/fight_limits.h"
 #include "presentation/match_display.h"
+#include "video_art.h"
 
 enum {
     STAGE_MAP = 0x6000, TEXT_MAP = 0x6800, TEXT_GFX = 0x3000,
     OBJ_GFX = 0x4000, OBJ_PAGE = 0x1000, EFFECT_TILE = 160,
     EFFECT_GFX = OBJ_GFX + EFFECT_TILE * 16,
     SCREEN_H = 224, TEXT_COLS = 32, TEXT_ROWS = SCREEN_H / 8,
-    BAR_TILE = 96, INTERFACE_TILES = 96 + 45, DMA_BUDGET = 5120
+    BAR_TILE = 96, HUD_PORTRAIT_TILES = 8,
+    BANNER_TILE = INTERFACE_TILES + HUD_PORTRAIT_TILES,
+    DMA_BUDGET = 5120
 };
 
 typedef struct {
@@ -24,7 +27,9 @@ typedef struct {
     SnesSprite last;
 } Actor;
 
-extern const u8 interface_tiles[], effect_tiles[];
+extern const u8 interface_tiles[], effect_tiles_0[], effect_tiles_1[];
+extern const u16 projectile_palette[], spark_palette[];
+extern const BannerArt *const hud_portraits[];
 
 
 static const u16 text_palettes[4][16] = {
@@ -147,17 +152,18 @@ static void draw_actor(Actor *actor, u8 page)
 static void draw_effects(void)
 {
     u8 i;
-    s16 x;
+    u16 tile;
+    u8 attr;
 
     for (i = 0; i < 2; i++) {
         if (shots && shots[i].visible) {
-            x = shots[i].x + 24;
-            object(x, shots[i].y + 8, EFFECT_TILE + 4 + (shots[i].frame % 3) * 2,
-                   0x34 | (shots[i].flipped << 6), 0);
+            tile = projectile_obj_tiles[shots[i].frame % (sizeof projectile_obj_tiles / sizeof tile)];
+            attr = 0x3c | (shots[i].flipped << 6);
+            object(shots[i].x + 16, shots[i].y + 8, tile + (shots[i].flipped ? 2 : 0), attr, 0);
+            object(shots[i].x + 32, shots[i].y + 8, tile + (shots[i].flipped ? 0 : 2), attr, 0);
         }
         if (sparks && sparks[i].visible) {
-            object(sparks[i].x - 8, sparks[i].y - 8, EFFECT_TILE + 10,
-                   0x34 | ((sparks[i].frame & 1) << 6), 0);
+            object(sparks[i].x - 8, sparks[i].y - 8, spark_obj_tiles[sparks[i].frame], 0x3e, 0);
         }
     }
 }
@@ -171,8 +177,9 @@ static void draw_shadows(void)
     }
     for (i = 0; i < 2; i++) {
         if (shadows[i].visible) {
-            object(shadows[i].x, shadows[i].y, EFFECT_TILE, 0x14, 0);
-            object(shadows[i].x + 16, shadows[i].y, EFFECT_TILE + 2, 0x14, 0);
+            u16 tile = shadow_obj_tiles[shadows[i].frame];
+            object(shadows[i].x, shadows[i].y, tile, 0x14, 0);
+            object(shadows[i].x + 16, shadows[i].y, tile + 2, 0x14, 0);
         }
     }
 }
@@ -186,12 +193,12 @@ void video_box(s16 x1, s16 y1, s16 x2, s16 y2, u8 color)
         memset(&oamMemory[512], 0, 32);
     }
     for (x = x1; x <= x2; x += 16) {
-        object(x, y1, EFFECT_TILE + 12, attr, 0);
-        object(x, y2, EFFECT_TILE + 12, attr, 0);
+        object(x, y1, OBJ_BOX_HORIZONTAL, attr, 0);
+        object(x, y2, OBJ_BOX_HORIZONTAL, attr, 0);
     }
     for (y = y1; y <= y2; y += 16) {
-        object(x1, y, EFFECT_TILE + 14, attr, 0);
-        object(x2, y, EFFECT_TILE + 14, attr, 0);
+        object(x1, y, OBJ_BOX_VERTICAL, attr, 0);
+        object(x2, y, OBJ_BOX_VERTICAL, attr, 0);
     }
 }
 
@@ -241,6 +248,33 @@ void video_clear_row(u8 y)
     }
 }
 
+void video_icon(u8 x, u8 y, u16 tile, u8 palette, u8 flipped)
+{
+    cell(x, y, tile ? 0x2000 | ((u16)palette << 10) | ((u16)flipped << 14) | tile : 0);
+}
+
+void video_hud_portraits(u8 left, u8 right)
+{
+    u8 slots[2], player, col, row;
+    u16 tile;
+    const BannerArt *art;
+    slots[0] = left;
+    slots[1] = right;
+    /* Called with the screen blank, before the match starts. */
+    for (player = 0; player < 2; player++) {
+        art = hud_portraits[slots[player]];
+        tile = INTERFACE_TILES + player * 4;
+        dmaCopyVram((u8 *)art->tiles, TEXT_GFX + tile * 16, 128);
+        dmaCopyCGram((u8 *)art->palette, (6 + player) * 16, 32);
+        for (row = 0; row < 2; row++) {
+            for (col = 0; col < 2; col++) {
+                video_icon(player ? 30 + col : col, row,
+                           tile + row * 2 + (col ^ player), 6 + player, player);
+            }
+        }
+    }
+}
+
 void video_banner(const BannerArt *art, u8 row)
 {
     u8 x, y, left;
@@ -262,7 +296,7 @@ void video_banner(const BannerArt *art, u8 row)
     banner_pending = art != 0;
     if (art) {
         left = (TEXT_COLS - art->width) / 2;
-        tile = 0x2000 | (5 << 10) | INTERFACE_TILES;
+        tile = 0x2000 | (5 << 10) | BANNER_TILE;
         for (y = 0; y < art->height; y++) {
             for (x = 0; x < art->width; x++) {
                 cell(left + x, row + y, tile++);
@@ -314,8 +348,11 @@ void video_scene(const Background *background, u16 scroll)
     dmaCopyVram((u8 *)interface_tiles, TEXT_GFX, INTERFACE_TILES * 32);
     dmaCopyCGram((u8 *)text_palettes, 16, sizeof(text_palettes));
 
-    dmaCopyVram((u8 *)effect_tiles, EFFECT_GFX, 2048);
+    dmaCopyVram((u8 *)effect_tiles_0, EFFECT_GFX, 3072);
+    dmaCopyVram((u8 *)effect_tiles_1, EFFECT_GFX + OBJ_PAGE, 3072);
     dmaCopyCGram((u8 *)effect_palette, 160, sizeof(effect_palette));
+    dmaCopyCGram((u8 *)projectile_palette, 128 + 6 * 16, 32);
+    dmaCopyCGram((u8 *)spark_palette, 128 + 7 * 16, 32);
     for (i = 0; i < 3; i++) {
         dmaCopyCGram((u8 *)&box_color[i], 128 + (3 + i) * 16 + 7, 2);
     }
@@ -433,28 +470,33 @@ void video_present(void)
     WaitForVBlank();
 
     if (banner_pending) {
-        dmaCopyVram((u8 *)banner->tiles, TEXT_GFX + INTERFACE_TILES * 16, banner_bytes);
+        dmaCopyVram((u8 *)banner->tiles, TEXT_GFX + BANNER_TILE * 16, banner_bytes);
         dmaCopyCGram((u8 *)banner->palette, 5 * 16, 32);
         budget += TEXT_ROWS * 64;
         banner_pending = 0;
+    }
+    bgSetScroll(0, scroll_x, 0);
+    /* Flush text and banner clears before the larger pose uploads. */
+    if (budget < 128) {
+        budget = 128;
+    }
+    for (i = 0; i < TEXT_ROWS; i++) {
+        if (dirty[i]) {
+            if (budget >= 64) {
+                dmaCopyVram((u8 *)overlay[i], TEXT_MAP + i * TEXT_COLS, 64);
+                dirty[i] = 0;
+                budget -= 64;
+            } else {
+                pending = 1;
+                break;
+            }
+        }
     }
     for (page = 0; page < 2; page++) {
         actor = &actors[page];
         if (actor->next && actor->next->bytes) {
             dmaCopyVram((u8 *)actor->next->tiles, OBJ_GFX + page * OBJ_PAGE, actor->next->bytes);
             dmaCopyCGram((u8 *)actor->definition->palette, 128 + page * 16, 32);
-        }
-    }
-    bgSetScroll(0, scroll_x, 0);
-    /* Leave room for OAM and NMI overhead even when both pose DMAs run. */
-    if (budget < 128) {
-        budget = 128;
-    }
-    for (i = 0; i < TEXT_ROWS && budget >= 64; i++) {
-        if (dirty[i]) {
-            dmaCopyVram((u8 *)overlay[i], TEXT_MAP + i * TEXT_COLS, 64);
-            dirty[i] = 0;
-            budget -= 64;
         }
     }
     audio_process();

@@ -31,7 +31,7 @@ In character select, each player chooses a fighter with **Left / Right** and loc
 | Start after the match | Rematch |
 | Select or Up + Start after the match | Return to character select |
 
-Matches are local two-player and default to three rounds. The two Ryu slots have distinct portraits and share the RyuSSF2T moveset. The 256×224 HUD shows special stock and live controller input. The SNES uses compact sprite effects and the SPC700 plays one streamed sound effect at a time.
+Matches are local two-player and default to three rounds. The two Ryu slots have distinct portraits and share the RyuSSF2T animations. The 256×224 HUD uses fighter portraits, framed life bars and round-win icons. Character and stage selection use graphical markers with artwork shared by the two ROMs. The SNES preloads compact projectile and impact animations while the screen is blank. The SPC700 plays one streamed sound effect at a time.
 
 ## Match settings
 

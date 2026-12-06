@@ -38,6 +38,8 @@ u8 video_pending(void);
 void video_text(u8 x, u8 y, const char *text, u8 color);
 void video_center(u8 y, const char *text, u8 color);
 void video_clear_row(u8 y);
+void video_icon(u8 x, u8 y, u16 tile, u8 palette, u8 flipped);
+void video_hud_portraits(u8 left, u8 right);
 void video_banner(const BannerArt *art, u8 row);
 void video_meter(u8 x, u8 y, s16 value, s16 trail, u8 fill, u8 count, u8 reverse);
 void video_bodies(SnesSprite *left, SnesSprite *right);

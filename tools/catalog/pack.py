@@ -111,6 +111,7 @@ def main():
     import pack_state
     import pack_stage
     import pack_select
+    import pack_spark
     import pack_win
 
     match, fighters, stages, profiles = load_catalog()
@@ -124,6 +125,7 @@ def main():
     pack_select.pack([row[0] for row in fighters])
     for splash in (pack_fight, pack_round, pack_win, pack_end):
         splash.main()
+    pack_spark.pack()
     if genesis:
         sys.path.append(str(ROOT / "platforms/genesis/tools"))
         import pack_bar_sp
@@ -134,14 +136,13 @@ def main():
         import pack_pips
         import pack_portrait
         import pack_shadow
-        import pack_spark
 
         portraits = sorted((hud, folder) for folder, _, kind, hud in fighters if kind == "ryu")
         pack_portrait.pack(portraits or [("portrait", profiles["ryu"][0])])
         for kind, (folder, states, projectile, tatsumaki) in profiles.items():
             extras = [] if projectile == "-" else [projectile]
             pack_shadow.pack(folder, states + extras, "shadow" if kind == "ryu" else "tpl", tatsumaki)
-        for resource in (pack_spark, pack_pips, pack_clock, pack_bar_sp, pack_hud_bar, pack_life, pack_input):
+        for resource in (pack_pips, pack_clock, pack_bar_sp, pack_hud_bar, pack_life, pack_input):
             resource.pack()
     write_header(pack_state.OUT_INC / "rom_catalog.h", match, fighters, stages)
 

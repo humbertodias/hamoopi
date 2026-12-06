@@ -62,6 +62,8 @@ void fight_view_place(u8 player, const FighterRead *fighter) {
     view->body->y = pose.y;
 
     view->shadow->visible = fighter->visible;
+    view->shadow->frame = view->anchors[move_index].width < 64 ? 0 :
+                          view->anchors[move_index].width < 96 ? 1 : 2;
     view->shadow->x = fighter->x - camera.camera_x - 16;
     view->shadow->y = fighter->floor_y - 8 + camera.air_travel[player] / 60;
 
@@ -102,7 +104,7 @@ void hit_spark_place(s16 camera_x) {
         if (animation->active) {
             sprite->x = animation->x - camera_x;
             sprite->y = animation->y;
-            sprite->frame = animation->frame;
+            sprite->frame = (animation->tier - 1) * IMPACT_FRAMES + animation->frame;
         }
     }
 }
