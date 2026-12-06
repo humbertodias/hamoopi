@@ -1,6 +1,6 @@
 #include "match_display.h"
 
-#include "../core/combat/match.h"
+#include "core/combat/match.h"
 #include "sound_cues.h"
 
 static MatchBanner match_display_banner(const MatchState *match) {

@@ -28,7 +28,7 @@ For example, Background1 uses `ARENA = { floor_y = 240, left_x = 30, right_x = 6
 
 ## Genesis and SNES
 
-The ROM builds run Lua on the build host, then generate the C roster, settings and packed assets. Use `make -C genesis compile` or `make -C snes compile` to pick up changes. Docker supplies Lua 5.4. A local ROM build can select the executable with `LUA=lua5.4`.
+The ROM builds run Lua on the build host, then generate the C roster, settings and packed assets. Use `make -C platforms/genesis compile` or `make -C platforms/snes compile` to pick up changes. Docker supplies Lua 5.4. A local ROM build can select the executable with `LUA=lua5.4`.
 
 - A console fighter has `rom = "tpl"` or `rom = "ryu"`. The `ryu` entries specify `portrait` or a unique C identifier starting with `portrait_` in `hud`. Both console screens use display names of up to 15 printable ASCII characters. The catalog can list up to three console fighters because Genesis uses one selection palette per fighter.
 - `rom_profiles` defines the source fighter folder and packed states for each console combat profile. `RyuHD` uses its own portrait and shares the `RyuSSF2T` combat profile. The Ryu profile supplies the fireball sprites from state `701`. When a profile sets `tatsumaki` and has no state `710` sprites, the console packer builds the animation from existing poses and reads its settings from that folder.

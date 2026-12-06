@@ -10,7 +10,7 @@
 #include "core/combat/fighter.h"
 #include "core/combat/match.h"
 #include "core/combat/match_settings.h"
-#include "game_data/combat/roster.h"
+#include "fixtures/movesets.h"
 #include "presentation/combat_pose.h"
 #include "presentation/match_display.h"
 #include "presentation/sound_cues.h"

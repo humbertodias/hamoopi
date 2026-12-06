@@ -1,7 +1,7 @@
 #ifndef HAMOOPI_MATCH_DISPLAY_H
 #define HAMOOPI_MATCH_DISPLAY_H
 
-#include "../core/combat/fight_types.h"
+#include "core/combat/fight_types.h"
 
 struct MatchState;
 

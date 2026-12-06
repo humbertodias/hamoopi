@@ -1,16 +1,4 @@
 #include "combat_pose.h"
-#include "../game_data/combat/roster.h"
-
-extern const CombatPoseAnchor ryu_pose_anchors[];
-extern const CombatPoseAnchor tpl_pose_anchors[];
-
-const CombatPoseAnchor *combat_pose_anchors(FightU8 kind) {
-    return kind == 0 ? tpl_pose_anchors : ryu_pose_anchors;
-}
-
-const CombatPoseAnchor *combat_projectile_anchor(void) {
-    return &ryu_pose_anchors[combat_read_move_index(&ryu_moveset, 701)];
-}
 
 FightS16 combat_camera_follow(FightS16 left, FightS16 right, FightS16 stage_width, FightS16 screen_width) {
     long target = ((long)left + right - screen_width) / 2;

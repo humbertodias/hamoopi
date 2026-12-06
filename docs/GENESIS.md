@@ -1,26 +1,28 @@
 # Mega Drive / Genesis
 
-The Genesis port uses SGDK 2.11. Its [platform backend](../src/backend/genesis/platform_genesis.c) maps controller input, synchronizes rendering with VBlank and plays PCM sound effects. Genesis and SNES share [fighter and stage selection, match rules and combat simulation](../src/core/combat). The [presentation layer](../src/presentation) supplies screen positioning, impact animation and round announcement logic.
+The Genesis port uses SGDK 2.11. Its [platform backend](../platforms/genesis/src/platform_genesis.c) maps controller input, synchronizes rendering with VBlank and plays PCM sound effects. Genesis and SNES share [fighter and stage selection, match rules and combat simulation](../src/core/combat). The [presentation layer](../src/presentation) supplies screen positioning, impact animation and round announcement logic.
 
 ## Build and run
 
 With Docker running, build from the repository root.
 
 ```sh
-make -C genesis compile
+make -C platforms/genesis compile
 ```
 
-[Dockerfile.genesis](../genesis/Dockerfile.genesis) uses a Linux amd64 image. The container converts the game assets and compiles the ROM to `genesis/out/rom.bin`. Tagged releases distribute the ROM as `HAMOOPI.bin` inside `HAMOOPI-genesis-Release.zip`.
+[Dockerfile.genesis](../platforms/genesis/Dockerfile.genesis) uses a Linux amd64 image. The container converts the game assets and compiles the ROM to `platforms/genesis/out/rom.bin`. Tagged releases distribute the ROM as `HAMOOPI.bin` inside `HAMOOPI-genesis-Release.zip`.
 
 The ROM build reads the [shared Lua catalog](CATALOG.md) and the Lua files for fighters and stages. Rebuild the ROM to apply content edits.
+
+To generate just the ROM resources locally with Python and Lua, run `make -C platforms/genesis pack`. It writes the generated files to `platforms/genesis/out/packed/` by default.
 
 Open the ROM in a Mega Drive emulator or run it with RetroArch.
 
 ```sh
-make -C genesis run
+make -C platforms/genesis run
 ```
 
-Set `RETROARCH` and `CORE` to your RetroArch executable and installed core if needed. Configure both ports as **MD Joypad 6 Button** in Genesis Plus GX to enable all six attacks. The macOS Makefile defaults request that controller type on both ports when using Genesis Plus GX. Use `make -C genesis clean` to remove generated files.
+Set `RETROARCH` and `CORE` to your RetroArch executable and installed core if needed. Configure both ports as **MD Joypad 6 Button** in Genesis Plus GX to enable all six attacks. The macOS Makefile defaults request that controller type on both ports when using Genesis Plus GX. Use `make -C platforms/genesis clean` to remove generated files.
 
 ## Controls
 

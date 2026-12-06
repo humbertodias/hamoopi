@@ -144,7 +144,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Build Switch NRO
-        run: make -C switch compile JOBS=2
+        run: make -C platforms/switch compile JOBS=2
 
       - name: Package
         shell: bash
@@ -180,13 +180,13 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Build Genesis ROM
-        run: make -C genesis compile
+        run: make -C platforms/genesis compile
 
       - name: Package Genesis ROM
         run: |
-          test -s genesis/out/rom.bin
+          test -s platforms/genesis/out/rom.bin
           mkdir -p dist
-          cp genesis/out/rom.bin dist/HAMOOPI.bin
+          cp platforms/genesis/out/rom.bin dist/HAMOOPI.bin
           zip -j HAMOOPI-genesis-Release.zip dist/HAMOOPI.bin
 
       - name: Upload artifact zip
@@ -205,12 +205,12 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Build SNES ROM
-        run: make -C snes compile
+        run: make -C platforms/snes compile
 
       - name: Package SNES ROM
         run: |
-          test -s snes/out/HAMOOPI.sfc
-          zip -j HAMOOPI-snes-Release.zip snes/out/HAMOOPI.sfc
+          test -s platforms/snes/out/HAMOOPI.sfc
+          zip -j HAMOOPI-snes-Release.zip platforms/snes/out/HAMOOPI.sfc
 
       - name: Upload artifact zip
         uses: actions/upload-artifact@v6
