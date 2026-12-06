@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "catalog.h"
 
 #include "../core/combat/fight_input.h"
 #include "../core/combat/fight_motion.h"
@@ -9,6 +10,7 @@
 static MatchState match;
 static MatchRules rules;
 static MatchSetup setup;
+static FightArena arena;
 static Fighter fighters[2];
 static FighterRead reading[2];
 static int air_travel[2];
@@ -106,20 +108,19 @@ static void present_fighters(void) {
     players_disabled = match.phase != MATCH_ACTIVE;
 }
 
-void desktop_combat_start(void) {
+void desktop_combat_start(const MatchSettings *settings) {
     const FightMoveset *left = player_fight_moveset(1);
     const FightMoveset *right = player_fight_moveset(2);
-    rules = (MatchRules){clamp(EndRoundT, 1, 65535),
-                         clamp(EndRoundT, 1, ROUND_DRAW_RESULT_TICKS),
-                         clamp(RoundTotal, 1, 255)};
+    rules.result_ticks = clamp(EndRoundT, 1, 65535);
+    rules.draw_ticks = clamp(EndRoundT, 1, ROUND_DRAW_RESULT_TICKS);
+    arena = desktop_stage_arena(ChoiceBG, bg_test->w, bg_test->h);
     setup = (MatchSetup){
-        clamp(RoundTime, 0, 32767), MATCH_KO_FREEZE_TICKS,
-        clamp(bg_test->w, 160, 32767), clamp(bg_test->h - 20, 0, 3000),
-        clamp(op_Zoom ? (int)(bg_test_2x->h * 0.6) : FIGHT_DEFAULT_GAP, 1, 32767),
-        {clamp(P[1].Energy, 0, MAX_ENERGY), clamp(P[2].Energy, 0, MAX_ENERGY)},
-        {clamp(P[1].Special, 0, MAX_SPECIAL), clamp(P[2].Special, 0, MAX_SPECIAL)}
+        .ko_freeze_ticks = MATCH_KO_FREEZE_TICKS,
+        .arena = &arena,
+        .max_gap = clamp(op_Zoom ? (int)(bg_test_2x->h * 0.6) : FIGHT_DEFAULT_GAP, 1, 32767)
     };
-    AlturaPiso = setup.floor_y;
+    match_settings_apply(settings, &rules, &setup);
+    AlturaPiso = arena.floor_y;
     for (int i = 0; i < 2; i++) {
         for (int special = 0; special < MAX_SPECIAL_INPUTS; special++) {
             destroy_sample(special_samples[i][special]);

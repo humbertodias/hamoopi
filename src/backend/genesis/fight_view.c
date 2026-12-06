@@ -1,5 +1,4 @@
 #include "fight_view.h"
-#include "../../core/combat/fight_limits.h"
 #include "../../game_data/combat/roster.h"
 
 #include "../../presentation/combat_pose.h"
@@ -98,6 +97,7 @@ void fight_view_place(u8 player, const FighterRead *fighter) {
         view->frame = fighter->frame;
     }
     combat_pose_body(fighter, &view->anchors[move_index], &camera, &pose);
+    SPR_setVisibility(view->body, fighter->visible ? VISIBLE : HIDDEN);
     SPR_setHFlip(view->body, pose.flipped);
     SPR_setPosition(view->body, pose.x, pose.y);
     place_ball(&fighter->projectile, view->ball);
@@ -111,7 +111,7 @@ void fight_view_place_shadow(u8 player, const FighterRead *fighter, int bitmap_f
     s16 pivot;
     s16 visual;
     s16 lift;
-    if (!view->shadow || !sh || fighter->frame >= sh->frames) {
+    if (!fighter->visible || !view->shadow || !sh || fighter->frame >= sh->frames) {
         if (view->shadow) {
             SPR_setVisibility(view->shadow, HIDDEN);
         }
@@ -138,7 +138,7 @@ void fight_view_place_shadow(u8 player, const FighterRead *fighter, int bitmap_f
     SPR_setHFlip(view->shadow, bitmap_flip);
     SPR_setPosition(view->shadow,
                     fighter->x - pivot - camera.camera_x + (fighter->shaking ? camera.shake : 0),
-                    (s16)(FLOOR_Y - visual + lift));
+                    (s16)(fighter->floor_y - visual + lift));
 }
 
 void fight_emit_vertical_motion(FightU8 player, FightS16 velocity, FightU16 gravity, FightU8 grounded) {

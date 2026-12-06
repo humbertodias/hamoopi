@@ -29,7 +29,7 @@ static void play_or_hold_hit(const Fighter *attacker, FightU16 tier, int fatal) 
 }
 
 /* The desktop multiplies by 2 because a type 1 sprite is drawn doubled.
-   This ROM draws the source pixels 1:1, so the ini box sits on the feet. */
+   This ROM draws the source pixels 1:1, so the configured box sits on the feet. */
 static ChBox box_world(FightS16 px, FightS16 py, FightS8 lado, const ChBox *local) {
     ChBoxOrigin origin = {px, py, lado, 1, 0};
     return chbox_transform(local, origin);
@@ -208,6 +208,20 @@ static void spawn_configured_impact(const ChBox *contact, FightU16 tier) {
     fight_emit_impact((FightS16)contact->x2, (FightS16)((contact->y1 + contact->y2) / 2), tier);
 }
 
+static const FightNormalHit *normal_hit_settings(const Fighter *attacker) {
+    const FightNormalHits *normal_hits = attacker->moveset->normal_hits;
+    FightU16 i;
+    if (!normal_hits || attacker->state >= 700) {
+        return 0;
+    }
+    for (i = 0; i < normal_hits->count; i++) {
+        if (normal_hits->hits[i].state == attacker->state) {
+            return &normal_hits->hits[i];
+        }
+    }
+    return 0;
+}
+
 static void apply_strike(Fighter *attacker, Fighter *defender, const ChBox *contact) {
     static const FightS16 tatsu_damage[] = {15, 30, 50};
     FightU16 tier = fighter_attack_tier(attacker->state);
@@ -216,8 +230,12 @@ static void apply_strike(Fighter *attacker, Fighter *defender, const ChBox *cont
     int down = defender->state == 550 || defender->state == 551 || defender->state == 552;
     const FightMoveSettings *settings = fighter_move_settings(attacker);
     int falling = settings ? attacker->fall_on_hit : attacker->state == 206 || attacker->state == 720;
-    int pause = settings && settings->hit_pause > 0 ? settings->hit_pause : FIGHT_DEFAULT_HIT_PAUSE;
-    int override = settings ? settings->damage : 0;
+    const FightNormalHit *normal = normal_hit_settings(attacker);
+    int pause = normal ? normal->hit_pause : settings ? settings->hit_pause : 0;
+    int override = normal ? normal->damage : settings ? settings->damage : 0;
+    if (pause <= 0) {
+        pause = FIGHT_DEFAULT_HIT_PAUSE;
+    }
     if (attacker->state >= 700 && (settings || attacker->state == 710 || attacker->state == 720)) {
         tier = attacker->special_tier;
     }
@@ -319,9 +337,8 @@ static void apply_ball(Fighter *attacker, Fighter *defender, const ChBox *contac
         return;
     }
     knock = tier == 2 || tier == 3 ? 2 : 1;
-    if (attacker->moveset->profile) {
-        const FightMove *move = fighter_move(attacker->moveset, 701);
-        const FightMoveSettings *settings = &attacker->moveset->profile->moves[move - attacker->moveset->moves];
+    const FightMoveSettings *settings = fighter_state_settings(attacker, 701);
+    if (settings) {
         override = tier >= 1 && tier <= 3 ? settings->variant_damage[tier - 1] : 0;
         if (!override) {
             override = settings->damage;

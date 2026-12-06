@@ -34,7 +34,8 @@
 
 #include "backend/sdl/platform_compat.h"
 #include "desktop/constants.h"
-#include "core/combat/round.h"
+#include "desktop/match_config.h"
+#include "desktop/catalog.h"
 #include "desktop/macros.h"
 #include "desktop/utils.h"
 #include "desktop/types.h"
@@ -123,10 +124,10 @@ char ChoiceP1[50];
 char ChoiceP2[50];
 char ChoiceBG[50];
 int NumPersonagensEscolhidos = 0;
-char P1BIGDisplaystring[40] = "";
-char P2BIGDisplaystring[40] = "";
-char p1_palette_path[40] = "";
-char p2_palette_path[40] = "";
+char P1BIGDisplaystring[80] = "";
+char P2BIGDisplaystring[80] = "";
+char p1_palette_path[80] = "";
+char p2_palette_path[80] = "";
 int SelectCharTimerAnim = 0;
 int EditModeTime = 0;
 int Draw_Debug = 0;
@@ -608,7 +609,7 @@ BITMAP *AnimIntro[16];
 
 int SelectBGID = 1;
 int ModoFullscreen = 0;
-char bg_choice[40] = "";
+char bg_choice[80] = "";
 
 ///////////////////////////////////////////////////////////////////////////////
 // GAME LOOP FUNCTIONS -------------------------------------------------------
@@ -767,12 +768,15 @@ void load_fonts() {
 }
 
 /**
- * Load configuration from SETUP.ini and initialize game settings
+ * Load configuration from SETUP.lua and initialize game settings
  * @return 0 on success, -1 on error
  */
 int load_configuration() {
-    //carrega os dados do setup.ini
-    set_config_file("SETUP.ini");
+    if (!desktop_catalog_load()) {
+        return -1;
+    }
+    //carrega os dados do setup.lua
+    set_config_file("SETUP.lua");
 
     //opcao de desenhar sombras
     op_desenhar_sombras = get_config_int("CONFIG", "draw_shadows", 1);
@@ -819,8 +823,7 @@ int load_configuration() {
     difficulty = get_config_int("CONFIG", "difficulty", DEFAULT_DIFFICULTY);
 
     //propriedades de round
-    RoundTime = round_clock_start(get_config_int("CONFIG", "time", DEFAULT_ROUND_TIME));
-    RoundTotal = get_config_int("CONFIG", "rounds", DEFAULT_ROUNDS);
+    desktop_match_config_load(NULL);
 
     //inputs dos jogadores
     p1_up = get_config_int("P1_CONTROL", "P1_UP", 84);
@@ -1414,10 +1417,10 @@ int initialize_character_and_stage_lists() {
     CREATE_BITMAP_CHECKED(P2_1_flip, 32, 32);
 
     //carrega a lista de personagens instalados
+    Qtde_Personagens_Instalados = 0;
+    Qtde_Cenarios_Instalados = 0;
     for (int ind = 1; ind <= MAX_CHARACTERS; ind++) {
-        char strtemp[16];
-        snprintf(strtemp, sizeof strtemp, "char%i", ind);
-        strcpy(Lista_de_Personagens_Instalados[ind], (char *)get_config_string("CHARS", strtemp, ""));
+        strcpy(Lista_de_Personagens_Instalados[ind], desktop_catalog_folder(0, ind));
     }
 
     //atualiza a qtde de personagens instalados
@@ -1431,10 +1434,8 @@ int initialize_character_and_stage_lists() {
     }
 
     //carrega a lista de Cenarios instalados
-    for (int ind = 1; ind <= MAX_CHARACTERS; ind++) {
-        char strtemp[16];
-        snprintf(strtemp, sizeof strtemp, "bg%i", ind);
-        strcpy(Lista_de_Cenarios_Instalados[ind], (char *)get_config_string("BACKGROUNDS", strtemp, ""));
+    for (int ind = 1; ind <= MAX_STAGES; ind++) {
+        strcpy(Lista_de_Cenarios_Instalados[ind], desktop_catalog_folder(1, ind));
     }
     //atualiza a qtde de Cenarios instalados
     for (int ind = 1; ind <= MAX_CHARACTERS; ind++) {
@@ -1471,11 +1472,11 @@ int initialize_character_and_stage_lists() {
     }
 
     //P1 miniatura da foto ingame
-    safe_copy_name(P[1].Name, get_config_string("CHARS", "char1", ""), sizeof(P[1].Name));
+    safe_copy_name(P[1].Name, Lista_de_Personagens_Instalados[1], sizeof(P[1].Name));
     P1_1 = is_valid_character_name(P[1].Name) ? load_character_sprite(P[1].Name, "000_01.png") : NULL;
     
     //P2 miniatura da foto ingame
-    safe_copy_name(P[2].Name, get_config_string("CHARS", "char2", ""), sizeof(P[2].Name));
+    safe_copy_name(P[2].Name, Lista_de_Personagens_Instalados[2], sizeof(P[2].Name));
     P2_1 = is_valid_character_name(P[2].Name) ? load_character_sprite(P[2].Name, "000_01.png") : NULL;
     
     return 0;
@@ -1489,22 +1490,6 @@ int main() {
     if (load_configuration() != 0) {
         allegro_message("Failed to load configuration");
         return 1;
-    }
-
-    //carrega a lista de Cenarios instalados
-    for (int ind = 1; ind <= MAX_CHARACTERS; ind++) {
-        char strtemp[16];
-        snprintf(strtemp, sizeof strtemp, "bg%i", ind);
-        strcpy(Lista_de_Cenarios_Instalados[ind], (char *)get_config_string("BACKGROUNDS", strtemp, ""));
-    }
-    //abastece Atlas de cenario
-    for (int ind = 1; ind <= MAX_STAGES; ind++) {
-        if (STR_EMPTY(Lista_de_Cenarios_Instalados[ind])) {
-            bg_hamoopi[ind] = NULL;
-            continue;
-        }
-        sprintf(bg_choice, "data/backgrounds/%s/000_00.png", Lista_de_Cenarios_Instalados[ind]);
-        bg_hamoopi[ind] = load_bitmap(bg_choice, NULL);
     }
 
     if (create_render_buffers() != 0) {
@@ -1522,6 +1507,16 @@ int main() {
         allegro_message("Failed to initialize character lists");
         return 1;
     }
+    //abastece Atlas de cenario
+    for (int ind = 1; ind <= MAX_STAGES; ind++) {
+        if (STR_EMPTY(Lista_de_Cenarios_Instalados[ind])) {
+            bg_hamoopi[ind] = NULL;
+            continue;
+        }
+        sprintf(bg_choice, "data/backgrounds/%s/000_00.png", Lista_de_Cenarios_Instalados[ind]);
+        bg_hamoopi[ind] = load_bitmap(bg_choice, NULL);
+    }
+
     load_audio_resources();
 
     set_window_title(versao);

@@ -116,10 +116,8 @@
 // Rounds
 #define MIN_ROUNDS          1
 #define MAX_ROUNDS          5
-#define DEFAULT_ROUNDS      3
 
 // Tempo
-#define DEFAULT_ROUND_TIME  99
 #define SECONDS_PER_MINUTE  60
 
 // Dificuldade
@@ -136,7 +134,7 @@
 // Energia e medidor especial. O valor cheio é 1000.
 #include "../core/combat/fight_limits.h"
 
-// Duração de quadro quando a chave não existe no ini.
+// Duração de quadro quando a chave não existe na configuração.
 #define DEFAULT_FRAME_TIME  6
 
 // Teto do slowdown no fim do round. 60 encerra o efeito.
