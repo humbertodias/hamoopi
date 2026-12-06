@@ -1,5 +1,5 @@
+#include "../../src/backend/genesis/platform_genesis.h"
 #include "fight_debug.h"
-#include "hit.h"
 #include "input.h"
 #include <libres.h>
 
@@ -20,7 +20,7 @@ enum {
 static u16 page;
 static bool chord_down;
 static u16 corner_tile;
-static Sprite *corners[PLAYERS][HIT_DEBUG_COUNT][CORNERS];
+static Sprite *corners[PLAYERS][FIGHT_BOX_COUNT][CORNERS];
 static const u16 panel_rows[] = {7, 9, 11};
 static char panel_text[3][TEXT_COLS + 1];
 static u32 sample_start;
@@ -63,15 +63,18 @@ static void release_box(Sprite **sprites) {
 
 static void release_corners(void) {
     for (u16 player = 0; player < PLAYERS; player++) {
-        for (u16 box = 0; box < HIT_DEBUG_COUNT; box++) {
+        for (u16 box = 0; box < FIGHT_BOX_COUNT; box++) {
             release_box(corners[player][box]);
         }
     }
 }
 
 void fight_debug_init(u16 first_tile) {
+    page = DEBUG_OFF;
+    chord_down = FALSE;
+    memset(corners, 0, sizeof(corners));
     corner_tile = first_tile;
-    video_hz = IS_PAL_SYSTEM ? 50 : 60;
+    video_hz = platform_genesis_video_hz();
     for (u16 i = 0; i < FIGHT_DEBUG_TILES; i++) {
         VDP_loadTileSet(debug_corner.animations[0]->frames[i]->tileset, first_tile + i, CPU);
     }
@@ -94,7 +97,7 @@ void fight_debug_poll(u16 joy1, u16 joy2) {
     }
     if (page == DEBUG_OFF) {
         set_panel_font(TRUE);
-        sample_start = vtimer;
+        sample_start = platform_genesis_ticks();
         draws = steps = fps = sim_fps = cpu = vram = 0;
     }
     page = (page + 1) % DEBUG_PAGES;
@@ -115,12 +118,12 @@ void fight_debug_presented(bool stepped) {
 
     draws++;
     steps += stepped;
-    u32 now = vtimer;
+    u32 now = platform_genesis_ticks();
     u32 elapsed = now - sample_start;
     if (elapsed >= video_hz / 2) {
         fps = (draws * (u32)video_hz + elapsed / 2) / elapsed;
         sim_fps = (steps * (u32)video_hz + elapsed / 2) / elapsed;
-        cpu = SYS_getCPULoad();
+        cpu = platform_genesis_cpu_load();
         vram = SPR_getFreeVRAM();
         sample_start = now;
         draws = steps = 0;
@@ -140,13 +143,13 @@ static void show_line(u16 row, const char *text) {
     strcpy(panel_text[row], text);
 }
 
-static void draw_boxes(const Fighter *fighter, u16 player) {
-    s16 camera = fighter_camera();
+static void draw_boxes(const struct MatchState *match, u16 player) {
+    s16 camera = fight_view_camera();
 
-    for (u16 kind = 0; kind < HIT_DEBUG_COUNT; kind++) {
+    for (u16 kind = 0; kind < FIGHT_BOX_COUNT; kind++) {
         Sprite **sprites = corners[player][kind];
         ChBox box;
-        bool visible = hit_debug_box(fighter, kind, &box);
+        bool visible = match_read_box(match, player, kind, &box);
         if (visible) {
             box.x1 -= camera;
             box.x2 -= camera;
@@ -175,60 +178,46 @@ static void draw_boxes(const Fighter *fighter, u16 player) {
     }
 }
 
-static void player_status(char *line, const Fighter *fighter, u16 player) {
+static void player_status(char *line, const FighterRead *fighter, u16 player) {
     sprintf(line, "P%u S%u F%u PAUSE%u X%i Y%i",
-        player, fighter->state, fighter->frame + 1, fighter->hitpause,
-        fighter->x, fighter->y_tenth / 10);
+        player, fighter->state, fighter->frame + 1, fighter->hitstop,
+        fighter->x, fighter->y);
 }
 
-static void player_inputs(char *line, const Fighter *fighter, u16 player) {
+static void player_inputs(char *line, const struct MatchState *match, u16 player) {
     static const char buttons[] = "-ABCXYZ";
     line[0] = 'P';
     line[1] = '0' + player;
     line += 2;
     for (u16 i = 1; i <= 8; i++) {
+        FightInputRead input;
+        match_read_input(match, player - 1, i, &input);
         *line++ = ' ';
-        *line++ = fighter->dir_slot[i] ? '0' + fighter->dir_slot[i] : '-';
-        *line++ = buttons[fighter->bt_slot[i]];
+        *line++ = input.direction ? '0' + input.direction : '-';
+        *line++ = buttons[input.button];
     }
     *line = '\0';
 }
 
-static void player_frames(char *line, const Fighter *fighter, u16 player) {
-    u16 startup = 0;
-    u16 active = 0;
-    u16 recovery = 0;
-    for (u16 i = 0; i < fighter->move->frames; i++) {
-        u16 duration = fighter_frame_duration(fighter, i);
-        if (duration == 255) {
-            break;
-        }
-        const RyuBox *pose = fighter_box(fighter, fighter->state, (u8)i);
-        if (pose && pose->hit_on) {
-            active += duration;
-            recovery = 0;
-        } else if (active) {
-            recovery += duration;
-        } else {
-            startup += duration;
-        }
-    }
-    if (active) {
+static void player_frames(char *line, const struct MatchState *match, const FighterRead *fighter, u16 player) {
+    FightFrameData data;
+    match_read_frame_data(match, player - 1, &data);
+    if (data.active) {
         sprintf(line, "P%u S%u F%u  %u / %u / %u", player, fighter->state,
-            fighter->frame + 1, startup, active, recovery);
+            fighter->frame + 1, data.startup, data.active, data.recovery);
     } else {
         sprintf(line, "P%u S%u F%u  -- / -- / --", player, fighter->state, fighter->frame + 1);
     }
 }
 
-void fight_debug_draw(const Fighter *p1, const Fighter *p2) {
+void fight_debug_draw(const struct MatchState *match, const FighterRead *p1, const FighterRead *p2) {
     if (page == DEBUG_OFF) {
         return;
     }
     if (page == DEBUG_BOXES) {
         show_line(0, "BLUE HURT  RED HIT  GOLD PROJECTILE");
-        draw_boxes(p1, 0);
-        draw_boxes(p2, 1);
+        draw_boxes(match, 0);
+        draw_boxes(match, 1);
         return;
     }
     if (text_delay) {
@@ -239,7 +228,7 @@ void fight_debug_draw(const Fighter *p1, const Fighter *p2) {
     text_delay = 2;
     u16 row = text_row;
     text_row = (text_row + 1) % 3;
-    const Fighter *fighter = row == 1 ? p1 : p2;
+    const FighterRead *fighter = row == 1 ? p1 : p2;
     char line[TEXT_COLS + 1];
     switch (page) {
     case DEBUG_STATUS:
@@ -253,14 +242,14 @@ void fight_debug_draw(const Fighter *p1, const Fighter *p2) {
         if (row == 0) {
             strcpy(line, "INPUT HISTORY  NEWEST FIRST");
         } else {
-            player_inputs(line, fighter, row);
+            player_inputs(line, match, row);
         }
         break;
     case DEBUG_FRAMES:
         if (row == 0) {
             strcpy(line, "FRAME DATA  START / ACTIVE / RECOVER");
         } else {
-            player_frames(line, fighter, row);
+            player_frames(line, match, fighter, row);
         }
         break;
     default:

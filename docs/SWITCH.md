@@ -1,17 +1,24 @@
 Nintendo Switch (homebrew)
 ==========================
 
-Cross-build with Docker (`devkitpro/devkita64`) produces `HAMOOPI.nro` with RomFS (`data/`, `SETUP.ini`).
-Target-specific code lives in `src/backend/platform_switch.c` (hooks in `platform_host.h`); desktop uses `platform_host_default.c`.
+The Switch uses `src/backend/switch/platform_switch.c` to implement the SDL host hooks. The desktop implementation lives in `src/backend/sdl/platform_host_default.c`.
+
+## Build
+
+With Docker running, build from the repository root.
 
 ```bash
-docker run --rm -v "$PWD":/src -w /src devkitpro/devkita64:latest bash -lc '
-  cmake -B build-switch -G "Unix Makefiles" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DNINTENDO_SWITCH=ON \
-    -DCMAKE_TOOLCHAIN_FILE=cmake/DevkitA64Libnx.cmake &&
-  cmake --build build-switch --parallel
-'
+make -C switch compile
 ```
 
-Or use [`Dockerfile.switch`](../Dockerfile.switch). CI builds Switch on every push via the `build-switch` job.
+The [Makefile](../switch/Makefile) builds the devkitPro image and runs the build inside it. The output goes to `build-switch/`. `HAMOOPI.nro` contains `data/` and `SETUP.ini` in RomFS. The build also generates `HAMOOPI.nacp` with the application metadata.
+
+The default build type is `Release`. To select `Debug` and limit the build to two parallel jobs, run the following command.
+
+```bash
+make -C switch compile CMAKE_BUILD_TYPE=Debug JOBS=2
+```
+
+## GitHub Actions
+
+The [CD workflow](../.github/workflows/cd.yml) runs `make -C switch compile JOBS=2` and uploads `HAMOOPI-switch-<build-type>.zip`. Tagged releases include the ZIP.

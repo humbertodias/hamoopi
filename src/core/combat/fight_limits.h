@@ -1,0 +1,8 @@
+#ifndef HAMOOPI_FIGHT_LIMITS_H
+#define HAMOOPI_FIGHT_LIMITS_H
+
+#define MAX_ENERGY 1000
+#define MAX_SPECIAL 1000
+enum { STAGE_W = 512, FLOOR_Y = 204 };
+
+#endif

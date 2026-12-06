@@ -1,0 +1,24 @@
+# Nintendo Switch homebrew build environment for HAMOOPI.
+# Uses the official devkitPro image (devkitA64 + libnx + Switch portlibs).
+#
+# Build from the repository root with make -C switch compile.
+
+FROM devkitpro/devkita64:latest
+
+WORKDIR /src
+
+# SDL3, SDL3_image, SDL3_mixer and SDL3_ttf are built from source by CMake
+# (devkitPro switch-sdl-3.4 branch). The SDL3 Switch video driver needs Mesa.
+RUN dkp-pacman -Sy --needed --noconfirm \
+      switch-mesa \
+      switch-libdrm_nouveau \
+      switch-pkg-config \
+      switch-zlib \
+      switch-libpng
+
+ENV DEVKITPRO=/opt/devkitpro
+ENV DEVKITARM=/opt/devkitpro/devkitARM
+ENV DEVKITA64=/opt/devkitpro/devkitA64
+ENV PATH="${DEVKITPRO}/tools/bin:${DEVKITA64}/bin:${PATH}"
+
+CMD ["make", "-C", "switch", "nro"]
