@@ -218,8 +218,6 @@ extern char ChoiceP1[50];
 extern char ChoiceP2[50];
 extern char ChoiceBG[50];
 
-extern char versao[45];
-
 // game_play
 extern int timer_rounds, RoundTime, timer_final_de_rounds, EndRoundT, RoundAtual, RoundTotal, ModoHistoria, EditModeTime;
 extern BITMAP *P1_1, *P2_1, *P2_1_flip, *bg_test, *bg_test_2x;

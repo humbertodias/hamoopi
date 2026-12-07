@@ -14,7 +14,8 @@ RUN dkp-pacman -Sy --needed --noconfirm \
       switch-libdrm_nouveau \
       switch-pkg-config \
       switch-zlib \
-      switch-libpng
+      switch-libpng && \
+    git config --system --add safe.directory /src
 
 ENV DEVKITPRO=/opt/devkitpro
 ENV DEVKITARM=/opt/devkitpro/devkitARM

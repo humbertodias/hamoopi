@@ -1,6 +1,7 @@
 // platform_sdl3.c - SDL3 implementation of platform abstraction layer
 
 #include "platform.h"
+#include "build_version.h"
 #include "platform_host.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -490,7 +491,7 @@ int platform_set_gfx_mode(int mode, int width, int height, int v_width, int v_he
     g_back_w = (v_width > 0) ? v_width : 640;
     g_back_h = (v_height > 0) ? v_height : 480;
 
-    g_window = SDL_CreateWindow("HAMOOPI", width, height, flags);
+    g_window = SDL_CreateWindow(HAMOOPI_BUILD_TITLE, width, height, flags);
 
     if (!g_window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());

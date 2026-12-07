@@ -61,8 +61,6 @@
 // DECLARACOES INICIAIS -------------------------------------------------[**01]
 ///////////////////////////////////////////////////////////////////////////////
 
-char versao[45] = "HAMOOPI v.002A";
-
 int sair = 0;
 void sair_allegro() { sair = 1; }
 // Frame timing variables for SDL3
@@ -752,7 +750,6 @@ void initialize_allegro_subsystems() {
     set_color_depth(32);
     install_sound(DIGI_AUTODETECT, MIDI_AUTODETECT, NULL);
     // Timer callback no longer needed - using SDL3 frame timing
-    set_window_title("HAMOOPI is Loading... Please wait :) ");
     set_close_button_callback(sair_allegro);
 }
 
@@ -1518,8 +1515,6 @@ int main() {
     }
 
     load_audio_resources();
-
-    set_window_title(versao);
 
     /////////////////////////////////////////////////////////////////////////////
     // LOOP DE JOGO -------------------------------------------------------[**03]

@@ -55,6 +55,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install ubuntu deps
         shell: bash
@@ -142,6 +144,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Build Switch NRO
         run: make -C platforms/switch compile JOBS=2
@@ -249,6 +253,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Build and package PS4 PKG
         run: make -C platforms/ps4 compile JOBS=2
@@ -267,6 +273,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Build and package PS5 ELF
         run: make -C platforms/ps5 compile JOBS=2
