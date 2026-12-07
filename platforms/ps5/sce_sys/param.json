@@ -1,0 +1,30 @@
+{
+  "titleId": "PPSA80211",
+  "conceptId": "80211",
+  "contentId": "IV9999-PPSA80211_00-HAMOOPI000000000",
+  "contentVersion": "01.000.000",
+  "masterVersion": "01.00",
+  "applicationCategoryType": 0,
+  "applicationDrmType": "free",
+  "contentBadgeType": 1,
+  "attribute": 0,
+  "attribute2": 0,
+  "attribute3": 0,
+  "downloadDataSize": 0,
+  "localizedParameters": {
+    "defaultLanguage": "en-US",
+    "en-US": {
+      "titleName": "HAMOOPI"
+    },
+    "pt-BR": {
+      "titleName": "HAMOOPI"
+    }
+  },
+  "gameIntent": {
+    "permittedIntents": [
+      {
+        "intentType": "launchActivity"
+      }
+    ]
+  }
+}

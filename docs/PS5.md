@@ -10,21 +10,24 @@ Run from the repository root.
 make -C platforms/ps5 compile
 ```
 
-Docker cross-compiles `build-ps5/HAMOOPI.elf` and creates a ready-to-copy directory at `platforms/ps5/out/HAMOOPI/`. It also creates `platforms/ps5/out/HAMOOPI-ps5-Release.zip` for distribution. GitHub Actions uses the same Makefile and includes the ZIP in tagged releases.
+Docker cross-compiles `build-ps5/HAMOOPI.elf` and packages the console folder at `platforms/ps5/out/PPSA80211/`. The compiler output stays named `HAMOOPI.elf`. The folder the scanner registers names that file `eboot.bin` and adds `sce_sys/param.json` plus `sce_sys/icon0.png`. The same step writes `platforms/ps5/out/HAMOOPI-ps5-Release.zip`. GitHub Actions uses the same Makefile and includes the ZIP in tagged releases.
 
 With the SDK, LLVM, CMake, Make, Git and ZIP installed locally, run `make -C platforms/ps5 package PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk`. Use the `elf` target to compile without packaging.
 
 ## Run on the console
 
-You need a PS5 environment that already supports homebrew and a launcher that can open PS5 ELF files from local storage. This release is launched through that environment. Docker and the SDK are build-time dependencies on the computer.
+You need a PS5 environment that already scans `/data/homebrew` for title folders. Docker and the SDK are build-time dependencies on the computer.
 
-1. Take the `HAMOOPI/` folder from `platforms/ps5/out/` or extract it from the release ZIP on your computer.
-2. Use your homebrew environment's file manager or transfer tool to copy the entire `HAMOOPI/` folder into `/data/homebrew/` on the console.
-3. Confirm that the executable, game data and settings are side by side in a single folder.
+1. Take the `PPSA80211/` folder from `platforms/ps5/out/` or extract it from the release ZIP on your computer.
+2. Copy that folder to `/data/homebrew/PPSA80211/` with FTP or the console file manager. An exFAT USB stick uses the same layout at `/mnt/usb0/homebrew/PPSA80211/`.
+3. Confirm the title files and the game data are side by side. The folder name and the `titleId` in `param.json` are both `PPSA80211`. The name on screen is HAMOOPI.
 
    ```text
-   /data/homebrew/HAMOOPI/
-   ├── HAMOOPI.elf
+   /data/homebrew/PPSA80211/
+   ├── eboot.bin
+   ├── sce_sys/
+   │   ├── icon0.png
+   │   └── param.json
    ├── SETUP.lua
    └── data/
        ├── catalog.lua
@@ -33,17 +36,17 @@ You need a PS5 environment that already supports homebrew and a launcher that ca
        └── system/
    ```
 
-4. Connect a DualSense, open the ELF-compatible launcher and select `/data/homebrew/HAMOOPI/HAMOOPI.elf`. The game opens the desktop menus.
+4. Let the scanner register the folder, then start HAMOOPI. Connect a DualSense. The game opens the desktop menus.
 
-The game looks beside the ELF for assets and falls back to `/data/homebrew/HAMOOPI/` when the launcher supplies a different base directory. The game needs write access to save changes to `SETUP.lua` from the options menu.
+The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/PPSA80211/` when the launcher supplies a different base directory. The game needs write access to save changes to `SETUP.lua` from the options menu.
 
 ### Startup checks
 
 | Symptom | What to check |
 |---|---|
-| The launcher cannot find or open the game | Select the extracted `HAMOOPI.elf` and confirm that the launcher handles PS5 ELF files. |
+| The scanner does not list the game | Confirm `eboot.bin` and `sce_sys/param.json` sit directly inside `/data/homebrew/PPSA80211/`, with no extra folder around them, and that `titleId` is `PPSA80211`. |
 | Startup reports a configuration error or missing assets | Check that `SETUP.lua` and `data/catalog.lua` are at the paths shown above, then verify that the full `data/` directory was copied. |
 | Settings revert after exiting | Check that the game can write to `SETUP.lua` and its parent directory. |
 | The game exits before showing a menu | If your launcher displays logs, capture the first SDL error. Successful video initialization reports `SDL video driver: ps5`. |
 
-The ELF and folder contents were verified in the build. Startup on a physical PS5 is pending validation.
+The folder layout was verified in the build. Startup on a physical PS5 is pending validation.

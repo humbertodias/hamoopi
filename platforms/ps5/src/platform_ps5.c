@@ -21,7 +21,7 @@ void platform_host_post_sdl_init(void) {
 }
 
 int platform_host_resolve_base_path(char *out, size_t out_sz) {
-    static const char fallback[] = "/data/homebrew/HAMOOPI/";
+    static const char fallback[] = "/data/homebrew/PPSA80211/";
     const char *base = SDL_GetBasePath();
     char setup[512];
 
