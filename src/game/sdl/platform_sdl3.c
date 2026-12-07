@@ -1945,6 +1945,8 @@ void platform_present_bitmap(PlatformBitmap *src) {
         SDL_Surface *window = SDL_GetWindowSurface(g_window);
         if (window && window->format == SDL_PIXELFORMAT_ABGR8888 &&
             window->w == 640 && window->h == 480 && window->pixels) {
+            /* The previous scanout may still be reading these pixels. */
+            platform_host_finish_frame();
             const int src_stride = surf->pitch / 4;
             const int dst_stride = window->pitch / 4;
             const uint32_t *src_px = (const uint32_t *)surf->pixels;

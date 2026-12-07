@@ -323,6 +323,13 @@ include(FetchContent)
                 "    if (sceVideoOutSubmitFlip(device_data->handle, index, 1, device_data->frame_id) != 0) {\n        return SDL_SetError(\"sceVideoOutSubmitFlip failed\") == 0;\n    }\n    ps5_flip_pending = 1;\n    ++device_data->frame_id;"
                 _ps5_vid_now "${_ps5_vid_now}")
         endif()
+        string(FIND "${_ps5_vid_now}" "hamoopi: present async" _ps5_async_patched)
+        if(_ps5_async_patched EQUAL -1)
+            string(REPLACE
+                "    /* hamoopi: flip overlap\n       The flip queue holds one request. Waiting after SubmitFlip stalls the\n       next frame until vblank. Wait here, before the back buffer is reused,\n       so game logic runs while the previous frame stays on screen. */\n    if (ps5_flip_pending) {\n        if (sceKernelWaitEqueue(device_data->evt_queue, &event, 1, &count, &timeout) != 0) {\n            return SDL_SetError(\"sceKernelWaitEqueue failed\") == 0;\n        }\n        ps5_flip_pending = 0;\n    }\n    if (surface->w == 640 && surface->h == 480 &&\n        device_data->surface->w == 1920 && device_data->surface->h == 1080) {\n        PS5_DrawGameTiles((const uint32_t *)surface->pixels, surface->pitch / 4,\n                          (uint32_t *)device_data->vbuf[index].data);\n    } else {"
+                "    if (surface->w == 640 && surface->h == 480 &&\n        device_data->surface->w == 1920 && device_data->surface->h == 1080) {\n        /* hamoopi: present async\n           Expand, scanout copy, and the flip wait run off the game thread\n           so the next frame's logic overlaps this scanout. */\n        if (!PS5_KickGamePresent(device_data, (const uint32_t *)surface->pixels,\n                                 surface->pitch / 4, index)) {\n            return SDL_SetError(\"PS5 present failed\") == 0;\n        }\n        return true;\n    }\n    /* hamoopi: flip overlap\n       The flip queue holds one request. Waiting after SubmitFlip stalls the\n       next frame until vblank. Wait here, before the back buffer is reused,\n       so game logic runs while the previous frame stays on screen. */\n    if (ps5_flip_pending) {\n        if (sceKernelWaitEqueue(device_data->evt_queue, &event, 1, &count, &timeout) != 0) {\n            return SDL_SetError(\"sceKernelWaitEqueue failed\") == 0;\n        }\n        ps5_flip_pending = 0;\n    }\n    {"
+                _ps5_vid_now "${_ps5_vid_now}")
+        endif()
         if(NOT _ps5_vid_now STREQUAL _ps5_vid_before)
             file(WRITE "${sdl3_SOURCE_DIR}/src/video/ps5/SDL_ps5video.c" "${_ps5_vid_now}")
         endif()

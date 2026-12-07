@@ -25,9 +25,9 @@ static uint32_t *PS5_TileBuffer(size_t tiled_pixels, uint32_t *dst)
     return ps5_tile_staging ? ps5_tile_staging : dst;
 }
 
-/* Sequential streaming copy. Normal stores into the write-combined scanout
-   pull each line back into the cache; MOVNT fills the write-combine buffers. */
-static void PS5_CopyScanout(uint32_t *dst, const uint32_t *src, size_t pixels)
+/* Streaming stores into the write-combined scanout. No fence: the caller
+   fences once after every slice has finished. */
+static void PS5_CopyScanoutRange(uint32_t *dst, const uint32_t *src, size_t pixels)
 {
     const uintptr_t bytes = pixels * sizeof(uint32_t);
     const __m128i *in;
@@ -35,6 +35,9 @@ static void PS5_CopyScanout(uint32_t *dst, const uint32_t *src, size_t pixels)
     size_t n;
     size_t i;
 
+    if (pixels == 0) {
+        return;
+    }
     if (((uintptr_t)dst | (uintptr_t)src | bytes) & 15u) {
         SDL_memcpy(dst, src, bytes);
         return;
@@ -45,6 +48,11 @@ static void PS5_CopyScanout(uint32_t *dst, const uint32_t *src, size_t pixels)
     for (i = 0; i < n; ++i) {
         _mm_stream_si128(out + i, _mm_load_si128(in + i));
     }
+}
+
+static void PS5_CopyScanout(uint32_t *dst, const uint32_t *src, size_t pixels)
+{
+    PS5_CopyScanoutRange(dst, src, pixels);
     _mm_sfence();
 }
 
@@ -99,9 +107,9 @@ static void PS5_DrawPixelsAsTiles(const uint32_t *src, int src_stride,
    Integer 2x of the 640x480 ARGB frame into 1280x960, centered at (320, 60).
    Red and blue are swapped while the pair is expanded. An even destination
    row and the next one sit four pixels apart in the tile, so each source
-   pair is eight contiguous pixels written twice. Workers are created once
-   and only write the cached staging buffer. They sleep between frames. */
-#define PS5_GAME_WORKERS 7
+   pair is eight contiguous pixels written twice. Six workers plus this
+   thread: the seventh core stays with the game, which overlaps the scanout. */
+#define PS5_GAME_WORKERS 6
 
 typedef struct PS5_GameJob {
     const uint32_t *src;
@@ -109,7 +117,12 @@ typedef struct PS5_GameJob {
     uint32_t *tiled;
     int y0;
     int y1;
+    uint32_t *copy_dst;
+    const uint32_t *copy_src;
+    size_t copy_pixels;
     SDL_AtomicInt go;
+    SDL_AtomicInt draw_done;
+    SDL_AtomicInt copy_go;
 } PS5_GameJob;
 
 static PS5_GameJob ps5_game_jobs[PS5_GAME_WORKERS];
@@ -135,7 +148,7 @@ static void PS5_DrawGameBand(const uint32_t *src, int src_stride, uint32_t *tile
 
         for (int sx = 0; sx < 640; sx += 2) {
             const int dx = origin_x + sx * 2;
-            __m128i v = _mm_set_epi32(0, 0, (int)row[sx + 1], (int)row[sx]);
+            __m128i v = _mm_loadl_epi64((const __m128i *)(row + sx));
             __m128i rb = _mm_and_si128(v, rb_mask);
             uint32_t *pixel = tiled + row_base +
                               (size_t)PS5_TILE_SIZE * (size_t)(dx / PS5_TILE_WIDTH) +
@@ -156,10 +169,19 @@ static void *PS5_GameWorker(void *arg)
 
     while (!SDL_GetAtomicInt(&ps5_game_stop)) {
         if (!SDL_GetAtomicInt(&job->go)) {
-            sceKernelUsleep(200);
+            sceKernelUsleep(250);
             continue;
         }
         PS5_DrawGameBand(job->src, job->src_stride, job->tiled, job->y0, job->y1);
+        SDL_SetAtomicInt(&job->draw_done, 1);
+        while (!SDL_GetAtomicInt(&job->copy_go)) {
+            if (SDL_GetAtomicInt(&ps5_game_stop)) {
+                return NULL;
+            }
+            _mm_pause();
+        }
+        PS5_CopyScanoutRange(job->copy_dst, job->copy_src, job->copy_pixels);
+        SDL_SetAtomicInt(&job->copy_go, 0);
         SDL_SetAtomicInt(&job->go, 0);
     }
     return NULL;
@@ -187,10 +209,13 @@ static void PS5_DrawGameTiles(const uint32_t *src, int src_stride, uint32_t *dst
     const int dst_h = 1080;
     const size_t tiled_pixels = PS5_TiledPixels(dst_w, dst_h);
     uint32_t *tiled = PS5_TileBuffer(tiled_pixels, dst);
-    const int band = 480 / (PS5_GAME_WORKERS + 1);
+    const int slots = PS5_GAME_WORKERS + 1;
+    const int band = 480 / slots;
 
     PS5_StartGameWorkers();
     if (ps5_game_workers == PS5_GAME_WORKERS && tiled != dst) {
+        const size_t chunk = (tiled_pixels / (size_t)slots) & ~(size_t)3u;
+
         for (int i = 0; i < PS5_GAME_WORKERS; ++i) {
             PS5_GameJob *job = &ps5_game_jobs[i];
             job->src = src;
@@ -198,20 +223,144 @@ static void PS5_DrawGameTiles(const uint32_t *src, int src_stride, uint32_t *dst
             job->tiled = tiled;
             job->y0 = band * (i + 1);
             job->y1 = (i == PS5_GAME_WORKERS - 1) ? 480 : band * (i + 2);
+            SDL_SetAtomicInt(&job->draw_done, 0);
+            SDL_SetAtomicInt(&job->copy_go, 0);
             SDL_SetAtomicInt(&job->go, 1);
         }
         PS5_DrawGameBand(src, src_stride, tiled, 0, band);
+        for (int i = 0; i < PS5_GAME_WORKERS; ++i) {
+            while (!SDL_GetAtomicInt(&ps5_game_jobs[i].draw_done)) {
+                _mm_pause();
+            }
+        }
+        for (int i = 0; i < PS5_GAME_WORKERS; ++i) {
+            PS5_GameJob *job = &ps5_game_jobs[i];
+            const size_t offset = (size_t)(i + 1) * chunk;
+            job->copy_dst = dst + offset;
+            job->copy_src = tiled + offset;
+            job->copy_pixels = (i == PS5_GAME_WORKERS - 1)
+                                   ? (tiled_pixels - offset)
+                                   : chunk;
+            SDL_SetAtomicInt(&job->copy_go, 1);
+        }
+        PS5_CopyScanoutRange(dst, tiled, chunk);
         for (int i = 0; i < PS5_GAME_WORKERS; ++i) {
             while (SDL_GetAtomicInt(&ps5_game_jobs[i].go)) {
                 _mm_pause();
             }
         }
+        _mm_sfence();
     } else {
         PS5_DrawGameBand(src, src_stride, tiled, 0, 480);
+        if (tiled != dst) {
+            PS5_CopyScanout(dst, tiled, tiled_pixels);
+        }
     }
+}
 
-    if (tiled != dst) {
-        PS5_CopyScanout(dst, tiled, tiled_pixels);
+/* The game thread kicks this and returns. The next frame's logic overlaps
+   the expand, the scanout copy, and the flip wait. */
+typedef struct PS5_PresentJob {
+    const uint32_t *src;
+    int src_stride;
+    uint32_t *dst;
+    int handle;
+    struct kevent *queue;
+    uint8_t index;
+    uint32_t frame_id;
+} PS5_PresentJob;
+
+static PS5_PresentJob ps5_present_job;
+static pthread_t ps5_present_thread;
+static SDL_AtomicInt ps5_present_busy;
+static SDL_AtomicInt ps5_present_stop;
+static int ps5_present_started;
+static int ps5_present_error;
+
+static int PS5_RunPresentJob(const PS5_PresentJob *job)
+{
+    if (ps5_flip_pending) {
+        struct kevent event;
+        int count = 0;
+        uint timeout = 1000000u;
+        if (sceKernelWaitEqueue(job->queue, &event, 1, &count, &timeout) != 0) {
+            return 0;
+        }
+        ps5_flip_pending = 0;
     }
+    PS5_DrawGameTiles(job->src, job->src_stride, job->dst);
+    if (sceVideoOutSubmitFlip(job->handle, (int)job->index, 1,
+                              (int64_t)job->frame_id) != 0) {
+        return 0;
+    }
+    ps5_flip_pending = 1;
+    return 1;
+}
+
+static void *PS5_PresentThread(void *arg)
+{
+    (void)arg;
+    while (!SDL_GetAtomicInt(&ps5_present_stop)) {
+        PS5_PresentJob job;
+        if (!SDL_GetAtomicInt(&ps5_present_busy)) {
+            sceKernelUsleep(250);
+            continue;
+        }
+        job = ps5_present_job;
+        if (!PS5_RunPresentJob(&job)) {
+            ps5_present_error = 1;
+        }
+        SDL_SetAtomicInt(&ps5_present_busy, 0);
+    }
+    return NULL;
+}
+
+__attribute__((visibility("default")))
+void HAMOOPI_PS5_FinishPresent(void)
+{
+    if (!ps5_present_started) {
+        return;
+    }
+    while (SDL_GetAtomicInt(&ps5_present_busy)) {
+        _mm_pause();
+    }
+}
+
+static int PS5_KickGamePresent(PS5_DeviceData *device, const uint32_t *src,
+                               int src_stride, uint8_t index)
+{
+    PS5_PresentJob job;
+
+    if (!ps5_present_started) {
+        if (pthread_create(&ps5_present_thread, NULL, PS5_PresentThread, NULL) != 0) {
+            job.src = src;
+            job.src_stride = src_stride;
+            job.dst = (uint32_t *)device->vbuf[index].data;
+            job.handle = device->handle;
+            job.queue = device->evt_queue;
+            job.index = index;
+            job.frame_id = device->frame_id;
+            if (!PS5_RunPresentJob(&job)) {
+                return 0;
+            }
+            ++device->frame_id;
+            return 1;
+        }
+        ps5_present_started = 1;
+    }
+    HAMOOPI_PS5_FinishPresent();
+    if (ps5_present_error) {
+        return 0;
+    }
+    ps5_present_job.src = src;
+    ps5_present_job.src_stride = src_stride;
+    ps5_present_job.dst = (uint32_t *)device->vbuf[index].data;
+    ps5_present_job.handle = device->handle;
+    ps5_present_job.queue = device->evt_queue;
+    ps5_present_job.index = index;
+    ps5_present_job.frame_id = device->frame_id;
+    ++device->frame_id;
+    SDL_SetAtomicInt(&ps5_present_busy, 1);
+    return 1;
 }
 /* hamoopi: tile draw end */

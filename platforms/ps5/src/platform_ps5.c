@@ -149,6 +149,14 @@ int platform_host_direct_present(void) {
     return 1;
 }
 
+/* Defined in the PS5 video driver. Joins the scanout thread before the
+   next frame overwrites the window it is still reading. */
+__attribute__((visibility("default"))) void HAMOOPI_PS5_FinishPresent(void);
+
+void platform_host_finish_frame(void) {
+    HAMOOPI_PS5_FinishPresent();
+}
+
 int platform_host_should_continue(void) {
     return 1;
 }

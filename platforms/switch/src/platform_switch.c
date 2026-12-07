@@ -132,6 +132,9 @@ int platform_host_direct_present(void) {
     return 0;
 }
 
+void platform_host_finish_frame(void) {
+}
+
 int platform_host_should_continue(void) {
     return appletMainLoop() ? 1 : 0;
 }
