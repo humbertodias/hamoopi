@@ -5,6 +5,16 @@ set(ICON_NAME "hamoopi")
 
 option(STEAMDECK "Build specifically for Steam Deck (SteamOS)" OFF)
 option(NINTENDO_SWITCH "Build for Nintendo Switch homebrew (devkitPro)" OFF)
+option(HAMOOPI_PS5 "Build for PlayStation 5 homebrew" OFF)
+
+if(PS5 AND PROSPERO)
+    set(HAMOOPI_PS5 ON)
+elseif(HAMOOPI_PS5)
+    message(FATAL_ERROR "HAMOOPI_PS5 requires the PS5 payload SDK's prospero.cmake toolchain")
+endif()
+if(HAMOOPI_PS5 AND (NINTENDO_SWITCH OR SWITCH OR STEAMDECK OR EMSCRIPTEN))
+    message(FATAL_ERROR "The PS5 build cannot be combined with another platform target")
+endif()
 
 # Toolchain sets SWITCH / NINTENDO_SWITCH when using DevkitA64Libnx.cmake
 if(SWITCH)
@@ -20,30 +30,28 @@ if(STEAMDECK AND (NOT UNIX OR APPLE))
 endif()
 if(NINTENDO_SWITCH AND NOT SWITCH)
     message(FATAL_ERROR
-        "NINTENDO_SWITCH=ON requires -DCMAKE_TOOLCHAIN_FILE=cmake/DevkitA64Libnx.cmake "
+        "NINTENDO_SWITCH=ON requires -DCMAKE_TOOLCHAIN_FILE=platforms/switch/DevkitA64Libnx.cmake "
         "(and DEVKITPRO in the environment, e.g. Docker image devkitpro/devkita64)")
 endif()
 
+# Each port keeps its CMake steps beside its sources. This file runs the
+# shared build and calls the matching port.
+include(${CMAKE_SOURCE_DIR}/platforms/desktop/Desktop.cmake)
+include(${CMAKE_SOURCE_DIR}/platforms/switch/Switch.cmake)
+include(${CMAKE_SOURCE_DIR}/platforms/ps5/PS5.cmake)
+include(${CMAKE_SOURCE_DIR}/platforms/wasm/Wasm.cmake)
+
 # --- Global static configuration ---
 set(BUILD_SHARED_LIBS OFF)
-set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+if(NOT HAMOOPI_PS5)
+    set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+endif()
 set(CMAKE_FIND_FRAMEWORK NEVER)
 set(CMAKE_FIND_APPBUNDLE NEVER)
 
-# --- Steam Deck global flags ---
+
 if(STEAMDECK)
-    message(STATUS "Configuring build for Steam Deck")
-
-    set(CMAKE_C_STANDARD 99)
-    set(CMAKE_BUILD_TYPE Release)
-
-    # Steam Deck CPU (Zen 2)
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -march=znver2 -mtune=znver2 -fno-plt")
-
-    # Nunca gerar binário totalmente estático
-    set(CMAKE_EXE_LINKER_FLAGS "")
-
-    add_compile_definitions(STEAMDECK LINUX)
+    hamoopi_steamdeck_flags()
 endif()
 
 if(NINTENDO_SWITCH OR EMSCRIPTEN)
@@ -54,33 +62,13 @@ if(NINTENDO_SWITCH OR EMSCRIPTEN)
     set(HAMOOPI_LUA_PACKAGE_DEPS ${HAMOOPI_LUA_FILES} "${HAMOOPI_LUA_MANIFEST}")
 endif()
 
-# --- Nintendo Switch host (SDL itself is fetched below, same as desktop) ---
+
 if(NINTENDO_SWITCH)
-    message(STATUS "Configuring build for Nintendo Switch (homebrew)")
-
-    set(CMAKE_C_STANDARD 99)
-    add_compile_definitions(NINTENDO_SWITCH SWITCH __SWITCH__)
-
-    include(${CMAKE_SOURCE_DIR}/platforms/switch/SwitchTools.cmake)
-
-    # Stage RomFS contents next to the binary for elf2nro
-    set(SWITCH_ROMFS_DIR "${CMAKE_BINARY_DIR}/romfs")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HAMOOPI_LUA_FILES})
-    file(REMOVE_RECURSE "${SWITCH_ROMFS_DIR}")
-    file(MAKE_DIRECTORY "${SWITCH_ROMFS_DIR}")
-    file(COPY "${CMAKE_SOURCE_DIR}/data" DESTINATION "${SWITCH_ROMFS_DIR}")
-    file(COPY "${CMAKE_SOURCE_DIR}/SETUP.lua" DESTINATION "${SWITCH_ROMFS_DIR}")
-    file(COPY "${CMAKE_SOURCE_DIR}/README.md" DESTINATION "${SWITCH_ROMFS_DIR}")
-    file(COPY "${CMAKE_SOURCE_DIR}/LICENSE" DESTINATION "${SWITCH_ROMFS_DIR}")
-
-    set(PLATFORM_HOST_SRC platforms/switch/src/platform_switch.c)
-    # Upstream SDL3 has no homebrew Switch driver. This branch is SDL 3.4 plus that port.
-    set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/devkitPro/SDL.git)
-    set(HAMOOPI_SDL_GIT_TAG switch-sdl-3.4)
+    hamoopi_switch_host()
+elseif(HAMOOPI_PS5)
+    hamoopi_ps5_host()
 else()
-    set(PLATFORM_HOST_SRC src/game/sdl/platform_host_default.c)
-    set(HAMOOPI_SDL_GIT_REPOSITORY https://github.com/libsdl-org/SDL.git)
-    set(HAMOOPI_SDL_GIT_TAG release-3.4.22)
+    hamoopi_desktop_host()
 endif()
 
 include(FetchContent)
@@ -130,21 +118,8 @@ include(FetchContent)
     FetchContent_MakeAvailable(libpng)
 
     # --- Audio and video backends (Linux) ---
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
-        if(STEAMDECK)
-            set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
-            set(SDL_PULSEAUDIO ON CACHE BOOL "" FORCE)
-            set(SDL_ALSA ON CACHE BOOL "" FORCE)
-            set(SDL_PULSEAUDIO_SHARED ON CACHE BOOL "" FORCE)
-            set(SDL_ALSA_SHARED ON CACHE BOOL "" FORCE)
-        else()
-            set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
-            set(SDL_PULSEAUDIO ON CACHE BOOL "" FORCE)
-            set(SDL_ALSA ON CACHE BOOL "" FORCE)
-        endif()
-
-        set(SDL_X11 ON CACHE BOOL "" FORCE)
-        set(SDL_WAYLAND ON CACHE BOOL "" FORCE)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
+        hamoopi_desktop_sdl_audio()
     endif()
 
     set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
@@ -153,10 +128,14 @@ include(FetchContent)
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 
-    FetchContent_Declare(SDL3
+    if(HAMOOPI_PS5)
+        hamoopi_ps5_declare_sdl()
+    else()
+        FetchContent_Declare(SDL3
             GIT_REPOSITORY ${HAMOOPI_SDL_GIT_REPOSITORY}
             GIT_TAG ${HAMOOPI_SDL_GIT_TAG}
             GIT_SHALLOW TRUE)
+    endif()
     FetchContent_Declare(SDL3_image
             GIT_REPOSITORY https://github.com/libsdl-org/SDL_image.git
             GIT_TAG release-3.4.10
@@ -208,6 +187,11 @@ include(FetchContent)
 
     FetchContent_MakeAvailable(SDL3 SDL3_image SDL3_mixer SDL3_ttf)
 
+
+if(HAMOOPI_PS5)
+    hamoopi_ps5_patch_sdl()
+endif()
+
 set(PLATFORM_BACKEND_SRC src/game/sdl/platform_sdl3.c)
 include(cmake/Lua.cmake)
 add_subdirectory(src/core)
@@ -244,79 +228,28 @@ target_link_libraries(HAMOOPI_LIB PUBLIC
         SDL3::SDL3
 )
 
+
 if(NINTENDO_SWITCH)
-    target_include_directories(HAMOOPI_LIB PRIVATE
-            ${LIBNX}/include
-            ${PORTLIBS}/include
-    )
+    hamoopi_switch_lib()
 endif()
 
 # --- Executável ---
 add_executable(HAMOOPI src/game/main.c)
 
-if(NOT NINTENDO_SWITCH)
+if(NOT NINTENDO_SWITCH AND NOT HAMOOPI_PS5)
     enable_testing()
     add_subdirectory(tests)
 endif()
 
-if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN)
+if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
     add_subdirectory(tools/match-settings)
 endif()
 
-if(WIN32)
-    target_compile_definitions(HAMOOPI PRIVATE SDL_MAIN_HANDLED)
-endif()
 
-if(APPLE)
-    target_link_libraries(HAMOOPI
-            "-framework CoreFoundation"
-            "-framework Foundation"
-            "-framework Cocoa"
-            "-framework IOKit"
-            "-framework ForceFeedback"
-            "-framework GameController"
-            "-framework CoreHaptics"
-            "-framework CoreAudio"
-            "-framework AudioToolbox"
-            "-framework AudioUnit"
-            "-framework CoreVideo"
-            "-framework CoreGraphics"
-            "-framework Metal"
-            "-framework AppKit"
-    )
-endif()
+hamoopi_desktop_frameworks()
 
 if(NINTENDO_SWITCH)
-    target_include_directories(HAMOOPI PRIVATE
-            ${LIBNX}/include
-            ${PORTLIBS}/include
-    )
-    target_link_directories(HAMOOPI PRIVATE
-            ${PORTLIBS}/lib
-            ${LIBNX}/lib
-    )
-    target_link_libraries(HAMOOPI
-            HAMOOPI_LIB
-            png_static
-            zlibstatic
-            EGL
-            GLESv2
-            glapi
-            drm_nouveau
-            stdc++
-            nx
-            m
-    )
-
-    set_target_properties(HAMOOPI PROPERTIES
-            APP_TITLE "HAMOOPI"
-            APP_AUTHOR "HAMOOPI"
-            APP_VERSION "1.0.0"
-            ROMFS "${SWITCH_ROMFS_DIR}"
-    )
-    add_nro_target(HAMOOPI ${HAMOOPI_LUA_PACKAGE_DEPS})
-
-    install(FILES "${CMAKE_BINARY_DIR}/HAMOOPI.nro" DESTINATION .)
+    hamoopi_switch_link()
 else()
     target_link_libraries(HAMOOPI
             HAMOOPI_LIB
@@ -325,54 +258,26 @@ else()
     )
 
     if(STEAMDECK)
-        target_link_libraries(HAMOOPI
-                m
-                dl
-                pthread
-                rt
-        )
-
-        set_target_properties(HAMOOPI PROPERTIES
-                BUILD_WITH_INSTALL_RPATH TRUE
-                INSTALL_RPATH "$ORIGIN"
-        )
+        hamoopi_steamdeck_link()
     endif()
 
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
-        target_link_libraries(HAMOOPI
-                asound
-        )
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
+        hamoopi_desktop_linux_link()
+    endif()
+
+    if(HAMOOPI_PS5)
+        hamoopi_ps5_link()
     endif()
 
     if(EMSCRIPTEN)
-        # Output HAMOOPI.html/.js/.wasm/.data. The game loop is a plain while();
-        # ASYNCIFY lets SDL_Delay and each present yield back to the browser.
-        set_target_properties(HAMOOPI PROPERTIES SUFFIX ".html")
-        target_link_options(HAMOOPI PRIVATE
-                -sASYNCIFY
-                -sASYNCIFY_STACK_SIZE=65536
-                -sSTACK_SIZE=1048576
-                -sALLOW_MEMORY_GROWTH=1
-                -sINITIAL_MEMORY=134217728
-                "--preload-file=${CMAKE_SOURCE_DIR}/data@/data"
-                "--preload-file=${CMAKE_SOURCE_DIR}/SETUP.lua@/SETUP.lua"
-                "--shell-file=${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html"
-        )
-        set_property(TARGET HAMOOPI APPEND PROPERTY LINK_DEPENDS
-                "${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
+        hamoopi_wasm_link()
     endif()
 
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
-        install(FILES data/system/hamoopi_logo.png DESTINATION .)
-        install(FILES ${CMAKE_BINARY_DIR}/hamoopi.desktop DESTINATION .)
-        configure_file(
-                ${CMAKE_SOURCE_DIR}/platforms/desktop/hamoopi.desktop.in
-                ${CMAKE_BINARY_DIR}/hamoopi.desktop
-                @ONLY
-        )
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5)
+        hamoopi_desktop_install()
     endif()
 
-    install(TARGETS HAMOOPI RUNTIME DESTINATION .)
-    install(DIRECTORY data DESTINATION .)
-    install(FILES SETUP.lua README.md LICENSE DESTINATION .)
+    install(TARGETS HAMOOPI RUNTIME DESTINATION . COMPONENT HAMOOPI_Runtime)
+    install(DIRECTORY data DESTINATION . COMPONENT HAMOOPI_Runtime)
+    install(FILES SETUP.lua README.md LICENSE DESTINATION . COMPONENT HAMOOPI_Runtime)
 endif()

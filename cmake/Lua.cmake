@@ -12,7 +12,7 @@ file(GLOB lua_sources "${lua_dir}/*.c")
 list(REMOVE_ITEM lua_sources "${lua_dir}/lua.c" "${lua_dir}/luac.c")
 add_library(HAMOOPI_LUA STATIC ${lua_sources})
 target_include_directories(HAMOOPI_LUA PUBLIC "${lua_dir}")
-if(NOT WIN32)
+if(NOT WIN32 AND NOT HAMOOPI_PS5)
     target_link_libraries(HAMOOPI_LUA PUBLIC m)
 endif()
 

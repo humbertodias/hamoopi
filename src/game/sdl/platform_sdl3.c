@@ -348,7 +348,6 @@ int platform_init(void) {
         if (base) {
             strncpy(g_base_path, base, sizeof(g_base_path) - 1);
             g_base_path[sizeof(g_base_path) - 1] = '\0';
-            SDL_free((void *)base);
         }
     }
 
@@ -576,6 +575,24 @@ static void platform_key_or(int allegro_key, int pressed) {
     }
 }
 
+/* Hold the touchpad, then press another button, to reach the keyboard
+ * debug keys. Fight directions and buttons stay up for that pad so the
+ * chord does not walk, attack, or leave the match. */
+static void platform_apply_debug_chord(SDL_Gamepad *pad) {
+    platform_key_or(PKEY_F1, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+    platform_key_or(PKEY_F2, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    platform_key_or(PKEY_F3, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST));
+    platform_key_or(PKEY_F4, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH));
+    platform_key_or(PKEY_F5, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH));
+    platform_key_or(PKEY_F6, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST));
+    platform_key_or(PKEY_F7, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F8, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F9, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    platform_key_or(PKEY_F10, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
+    platform_key_or(PKEY_F11, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+    platform_key_or(PKEY_F12, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
 static void platform_apply_gamepad_to_keys(void) {
     if (!g_pad_binds_set) {
         return;
@@ -629,6 +646,12 @@ static void platform_apply_gamepad_to_keys(void) {
             select = SDL_GetJoystickButton(joy, 6);
             start = SDL_GetJoystickButton(joy, 7);
         } else {
+            continue;
+        }
+
+        if (p == 0 && pad && SDL_GamepadConnected(pad) &&
+            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+            platform_apply_debug_chord(pad);
             continue;
         }
 
@@ -1937,6 +1960,30 @@ void platform_present_bitmap(PlatformBitmap *src) {
     }
 
     SDL_Surface *surf = (SDL_Surface *)src->surface;
+    /* The PS5 scanout swaps red and blue while it expands the frame.
+       Copy the ARGB bytes straight across; a per-pixel swap here is a
+       second full-frame pass. */
+    if (platform_host_direct_present() && g_window &&
+        surf->format == SDL_PIXELFORMAT_ARGB8888 &&
+        surf->w >= 640 && surf->h >= 480) {
+        SDL_Surface *window = SDL_GetWindowSurface(g_window);
+        if (window && window->format == SDL_PIXELFORMAT_ABGR8888 &&
+            window->w == 640 && window->h == 480 && window->pixels) {
+            /* The previous scanout may still be reading these pixels. */
+            platform_host_finish_frame();
+            const int src_stride = surf->pitch / 4;
+            const int dst_stride = window->pitch / 4;
+            const uint32_t *src_px = (const uint32_t *)surf->pixels;
+            uint32_t *dst_px = (uint32_t *)window->pixels;
+            for (int y = 0; y < 480; ++y) {
+                memcpy(dst_px + (size_t)y * (size_t)dst_stride,
+                       src_px + (size_t)y * (size_t)src_stride,
+                       640 * sizeof(uint32_t));
+            }
+            SDL_UpdateWindowSurface(g_window);
+            return;
+        }
+    }
     // Upload the top-left logical backbuffer region; pitch may be wider (e.g. bufferx).
     SDL_UpdateTexture(g_screen_texture, NULL, surf->pixels, surf->pitch);
     SDL_RenderClear(g_renderer);

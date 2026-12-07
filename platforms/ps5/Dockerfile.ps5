@@ -1,0 +1,36 @@
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates clang-18 cmake curl g++ git lld-18 llvm-18 make pkg-config \
+      unzip zip zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip -o /tmp/ps5-sdk.zip \
+    && echo '2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2  /tmp/ps5-sdk.zip' | sha256sum -c - \
+    && unzip -q /tmp/ps5-sdk.zip -d /opt && rm /tmp/ps5-sdk.zip
+
+# Native application CRT, ELF converter and clean-room libc companion.
+# Same ProsperoStore revision as BennuGD64 docker/Dockerfile.ps5.
+RUN git init -q /tmp/ps5-native \
+    && git -C /tmp/ps5-native fetch --depth 1 https://github.com/darkxex/ProsperoStore.git 22d5a44a053b4dad4f3a5867fe39d262a80a1b8c \
+    && git -C /tmp/ps5-native checkout FETCH_HEAD -- tooling/native runtime/libc.prx.sha256 LICENSE \
+    && mv /tmp/ps5-native/tooling/native /opt/ps5-native \
+    && cp /tmp/ps5-native/LICENSE /opt/ps5-native/ \
+    && cd /opt/ps5-native \
+    && g++ -std=c++20 -O2 native_app_builder.cpp self_container.cpp elf_object.cpp sce_module_writer.cpp -lz -o ps5-native-tool \
+    && g++ -std=c++20 -O2 libc_builder.cpp -lz -o /tmp/libc-builder \
+    && /tmp/libc-builder runtime/api-surface.txt runtime/imports.txt /tmp/libc.raw.elf \
+    && ./ps5-native-tool self --sign --in /tmp/libc.raw.elf --out libc.prx \
+    && awk '{print $1 " libc.prx"}' /tmp/ps5-native/runtime/libc.prx.sha256 | sha256sum -c - \
+    && rm -rf /tmp/ps5-native /tmp/libc-builder /tmp/libc.raw.elf \
+    && test -x /opt/ps5-native/ps5-native-tool \
+    && test -s /opt/ps5-native/libc.prx \
+    && test -f /opt/ps5-native/app_crt.cpp \
+    && test -f /opt/ps5-native/ps5-pie.ld
+
+ENV PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+ENV PS5_NATIVE_TOOLS=/opt/ps5-native
+ENV LLVM_CONFIG=/usr/bin/llvm-config-18
+
+WORKDIR /src
+CMD ["make", "-C", "platforms/ps5", "package"]
