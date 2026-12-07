@@ -296,36 +296,6 @@ static void heap_lock_release( void )
     atomic_flag_clear_explicit( &heap_lock, memory_order_release );
 }
 
-static void heap_log_size( size_t bytes )
-{
-    char message[ 48 ] = "hamoopi: direct heap ";
-    char number[ 8 ];
-    size_t mib = bytes / ( 1024u * 1024u );
-    size_t at = 0;
-    size_t i = 0;
-
-    do
-    {
-        number[ at++ ] = ( char )( '0' + ( mib % 10 ) );
-        mib /= 10;
-    }
-    while ( mib && at < sizeof( number ) );
-
-    while ( message[ i ] )
-        i++;
-    while ( at && i + 1 < sizeof( message ) )
-        message[ i++ ] = number[ --at ];
-    if ( i + 4 < sizeof( message ) )
-    {
-        message[ i++ ] = ' ';
-        message[ i++ ] = 'M';
-        message[ i++ ] = 'i';
-        message[ i++ ] = 'B';
-    }
-    message[ i ] = '\0';
-    ps5_log_write( message );
-}
-
 static int heap_map( void * hint, size_t bytes, int fixed, int type )
 {
     intptr_t phys = 0;
@@ -350,7 +320,6 @@ static int heap_map( void * hint, size_t bytes, int fixed, int type )
         sceKernelReleaseDirectMemory( phys, bytes );
         return 0;
     }
-    heap_log_size( bytes );
     return 1;
 }
 
@@ -421,16 +390,7 @@ void * __wrap_malloc( size_t size )
     ptr = heap_malloc_unlocked( size );
     heap_lock_release();
     if ( ptr )
-    {
-        static int announced;
-
-        if ( !announced )
-        {
-            announced = 1;
-            ps5_log_write( "hamoopi: malloc returned" );
-        }
         return ptr;
-    }
 
     {
         static int exhausted;

@@ -73,13 +73,9 @@ target_link_options(HAMOOPI_ps5_native_pie PRIVATE
         "LINKER:--wrap=stat,--wrap=access,--wrap=exit,--wrap=_exit,--wrap=_Exit"
         "LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=posix_memalign,--wrap=aligned_alloc,--wrap=strdup"
         "LINKER:--wrap=pthread_mutex_init,--wrap=pthread_mutex_lock,--wrap=pthread_mutex_unlock,--wrap=pthread_mutex_trylock,--wrap=pthread_mutex_destroy"
-        "LINKER:--wrap=sceSystemServiceHideSplashScreen,--wrap=sceVideoOutOpen"
-        "LINKER:--wrap=sceKernelAllocateMainDirectMemory,--wrap=sceKernelMapDirectMemory,--wrap=sceKernelCreateEqueue"
-        "LINKER:--wrap=sceVideoOutAddFlipEvent,--wrap=sceVideoOutSetFlipRate,--wrap=sceVideoOutRegisterBuffers2"
-        "LINKER:--wrap=sceUserServiceInitialize,--wrap=sceUserServiceGetForegroundUser,--wrap=scePadInit,--wrap=scePadOpen"
+        "LINKER:--wrap=sceVideoOutRegisterBuffers2"
         "LINKER:--wrap=pthread_rwlock_init,--wrap=pthread_rwlock_destroy,--wrap=pthread_rwlock_rdlock,--wrap=pthread_rwlock_wrlock"
         "LINKER:--wrap=pthread_rwlock_tryrdlock,--wrap=pthread_rwlock_trywrlock,--wrap=pthread_rwlock_unlock"
-        "LINKER:--wrap=sceUserServiceGetLoginUserIdList,--wrap=scePadSetVibrationMode,--wrap=scePadReadState"
         "LINKER:-e,_start,--eh-frame-hdr,--no-dynamic-linker,--as-needed,--gc-sections"
 )
 set_target_properties(HAMOOPI_ps5_native_pie PROPERTIES

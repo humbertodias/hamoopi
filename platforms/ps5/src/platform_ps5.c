@@ -36,7 +36,6 @@ static int ps5_readable(const char *path) {
 }
 
 int platform_host_pre_sdl_init(void) {
-    ps5_log("hamoopi: before SDL_Init");
     return 0;
 }
 
@@ -50,7 +49,6 @@ uint32_t platform_host_extra_sdl_init_flags(void) {
 
 void platform_host_post_sdl_init(void) {
     ps5_native_heap_enable();
-    ps5_log("hamoopi: after SDL_Init");
 }
 
 int platform_host_resolve_base_path(char *out, size_t out_sz) {
@@ -60,18 +58,14 @@ int platform_host_resolve_base_path(char *out, size_t out_sz) {
         "/mnt/usb1/homebrew/PPSA80211/",
     };
     char setup[512];
-    char line[576];
     const char *base = SDL_GetBasePath();
 
     /* A native title reads its folder as /app0. access() answers EPERM there
        even when open() succeeds, so the probe has to open the file. */
     if (ps5_readable("/app0/SETUP.lua")) {
-        if (chdir("/app0") != 0) {
-            ps5_log("hamoopi: chdir /app0 failed");
-        }
+        (void)chdir("/app0");
         if (out_sz > sizeof("/app0/")) {
             snprintf(out, out_sz, "/app0/");
-            ps5_log("hamoopi: assets /app0/");
             return 1;
         }
     }
@@ -81,8 +75,6 @@ int platform_host_resolve_base_path(char *out, size_t out_sz) {
         if (length >= 0 && (size_t)length < sizeof(setup) && ps5_readable(setup) &&
             strlen(base) < out_sz) {
             snprintf(out, out_sz, "%s", base);
-            snprintf(line, sizeof(line), "hamoopi: assets %s", out);
-            ps5_log(line);
             return 1;
         }
     }
@@ -92,8 +84,6 @@ int platform_host_resolve_base_path(char *out, size_t out_sz) {
         if (length >= 0 && (size_t)length < sizeof(setup) && ps5_readable(setup) &&
             strlen(fallbacks[i]) < out_sz) {
             snprintf(out, out_sz, "%s", fallbacks[i]);
-            snprintf(line, sizeof(line), "hamoopi: assets %s", out);
-            ps5_log(line);
             return 1;
         }
     }

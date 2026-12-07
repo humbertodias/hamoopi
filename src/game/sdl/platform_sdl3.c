@@ -826,12 +826,6 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color) {
 }
 
 void platform_draw_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
-    static int logged = 0;
-    if (!logged) {
-        logged = 1;
-        fprintf(stderr, "hamoopi: draw\n");
-        fflush(stderr);
-    }
     if (dest && dest->surface && src && src->surface && src->w > 0 && src->h > 0) {
         SDL_Rect src_rect = { 0, 0, src->w, src->h };
         SDL_Rect dest_rect = { x, y, src->w, src->h };
@@ -1646,20 +1640,10 @@ void platform_destroy_midi(PlatformMidi *midi) {
 int platform_play_sample(PlatformSample *sample, int vol, int pan, int freq, int loop) {
     MIX_Track *track;
     float gain;
-    static int logged = 0;
 
     (void)pan;
     (void)freq;
-    if (!logged) {
-        fprintf(stderr, "hamoopi: sample\n");
-        fflush(stderr);
-    }
     if (!sample || !sample->chunk || !g_mixer) {
-        if (!logged) {
-            logged = 1;
-            fprintf(stderr, "hamoopi: sample skipped\n");
-            fflush(stderr);
-        }
         return -1;
     }
     if (!sample->track) {
@@ -1670,21 +1654,11 @@ int platform_play_sample(PlatformSample *sample, int vol, int pan, int freq, int
     }
     track = (MIX_Track *)sample->track;
     if (!track || !MIX_SetTrackAudio(track, (MIX_Audio *)sample->chunk)) {
-        if (!logged) {
-            logged = 1;
-            fprintf(stderr, "hamoopi: sample rejected\n");
-            fflush(stderr);
-        }
         return -1;
     }
     gain = ((vol < 0) ? 0 : (vol > 255 ? 255 : vol)) / 255.0f;
     MIX_SetTrackGain(track, gain);
     play_track_loops(track, loop);
-    if (!logged) {
-        logged = 1;
-        fprintf(stderr, "hamoopi: sample done\n");
-        fflush(stderr);
-    }
     return 0;
 }
 
@@ -1957,12 +1931,6 @@ void platform_present_screen(void) {
 }
 
 void platform_present_bitmap(PlatformBitmap *src) {
-    static int logged = 0;
-    if (!logged) {
-        logged = 1;
-        fprintf(stderr, "hamoopi: present\n");
-        fflush(stderr);
-    }
     if (!src || !src->surface || !g_renderer || !g_screen_texture) {
         return;
     }

@@ -55,4 +55,4 @@ The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/P
 | Settings revert after exiting | Check that the game can write to `SETUP.lua` and its parent directory. |
 | The game exits before showing a menu | If your launcher displays logs, capture the first SDL error. Successful video initialization reports `SDL video driver: ps5`. |
 
-The folder layout was verified in the build. Startup on a physical PS5 is pending validation.
+The folder layout was verified in the build. On a PS5 the menu is on screen and playable. The 640×480 frame is copied into the window, and the scanout draws that frame at 2× (1280×960), centered in the 1920×1080 picture.
