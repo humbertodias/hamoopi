@@ -4,7 +4,7 @@
 
 ## Match defaults and preferences
 
-`match` contains `rounds`, `time` in seconds, and two-element `health` and `special` lists in player order. These defaults take effect on Desktop, Switch and WebAssembly at startup, and on Genesis, SNES and Neo Geo after rebuilding the ROM. A saved value in `SETUP.lua` or SRAM takes precedence on platforms that use those formats. The settings transfer tool also reads defaults from `data/catalog.lua` next to `SETUP.lua`.
+`match` contains `rounds`, `time` in seconds, and two-element `health` and `special` lists in player order. [Match settings](MATCH.md) describes how a match applies these values. These defaults take effect on Desktop, Switch and WebAssembly at startup, and on Genesis, SNES and Neo Geo after rebuilding the ROM. A saved value in `SETUP.lua` or SRAM takes precedence on platforms that use those formats. The settings transfer tool also reads defaults from `data/catalog.lua` next to `SETUP.lua`.
 
 ## Fighters and stages
 

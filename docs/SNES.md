@@ -14,7 +14,7 @@ With Docker running, build from the repository root.
 make -C platforms/snes compile
 ```
 
-The first build compiles the SDK for the host architecture using [Dockerfile.snes](../platforms/snes/Dockerfile.snes). The ROM is written to `platforms/snes/out/HAMOOPI.sfc`. Load it in a SNES emulator or run `make -C platforms/snes run` with RetroArch and a SNES core installed. Set `RETROARCH` and `CORE` on the command line to override the defaults. Use `make -C platforms/snes clean` to remove generated files.
+The first build compiles the SDK for the host architecture using [Dockerfile.snes](../platforms/snes/Dockerfile.snes). The ROM is written to `platforms/snes/out/HAMOOPI.sfc`. Tagged releases package that ROM in `HAMOOPI-snes-Release.zip`. Load it in a SNES emulator or run `make -C platforms/snes run` with RetroArch and a SNES core installed. Set `RETROARCH` and `CORE` on the command line to override the defaults. Use `make -C platforms/snes clean` to remove generated files.
 
 The ROM build reads the [shared Lua catalog](CATALOG.md) and the Lua files for fighters and stages. Rebuild the ROM to apply content edits.
 
@@ -37,6 +37,6 @@ Matches are local two-player and default to three rounds. The two Ryu slots have
 
 Before either fighter is confirmed, press **Up + Start** on Player 1's controller. Use **Up / Down** to pick a setting and **Left / Right** to change it. The menu supports 1–5 rounds, 10–99 seconds, and starting health and special meter for both players.
 
-Press **Start** to save to cartridge SRAM or **B** to cancel. In an emulator, persistence follows the emulator's save RAM support. The game uses the [shared defaults](../README.md#match-settings) when the save is missing, corrupt, or uses an unsupported version.
+Press **Start** to save to cartridge SRAM or **B** to cancel. In an emulator, persistence follows the emulator's save RAM support. The game uses the [shared defaults](MATCH.md) when the save is missing, corrupt, or uses an unsupported version.
 
 Use the [match settings tool](../tools/match-settings/README.md) to transfer values between the desktop's `SETUP.lua` and a SNES SRAM file.
