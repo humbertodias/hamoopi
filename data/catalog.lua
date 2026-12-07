@@ -15,11 +15,13 @@ return {
         { folder = "CharTemplate", name = "Char Template!", rom = "tpl" },
         { folder = "RyuHD", name = "Ryu", rom = "ryu", hud = "portrait_hd" },
         { folder = "RyuSSF2T", name = "RyuSSF2T", rom = "ryu", hud = "portrait" },
+        { folder = "kfm", name = "Kung Fu Man" },
     },
     stages = {
         { folder = "Background1", name = "Background 1", rom = true },
         { folder = "Background2", name = "Background 2", rom = true },
         { folder = "GuileHD", name = "Guile HD", rom = true },
+        { folder = "kfm", name = "Mountainside Temple" },
     },
     rom_profiles = {
         tpl = { folder = "CharTemplate", states = states },
