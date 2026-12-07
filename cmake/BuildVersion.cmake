@@ -27,15 +27,14 @@ if(Git_FOUND AND EXISTS "${HAMOOPI_SOURCE_DIR}/.git")
     endif()
 endif()
 
-set(title "HAMOOPI ${version}")
-string(REPLACE "\\" "\\\\" HAMOOPI_TITLE_C "${title}")
-string(REPLACE "\"" "\\\"" HAMOOPI_TITLE_C "${HAMOOPI_TITLE_C}")
-string(REPLACE "?" "\\?" HAMOOPI_TITLE_C "${HAMOOPI_TITLE_C}")
+string(REPLACE "\\" "\\\\" HAMOOPI_VERSION_C "${version}")
+string(REPLACE "\"" "\\\"" HAMOOPI_VERSION_C "${HAMOOPI_VERSION_C}")
+string(REPLACE "?" "\\?" HAMOOPI_VERSION_C "${HAMOOPI_VERSION_C}")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/build_version.h.in"
                "${HAMOOPI_VERSION_DIR}/build_version.h" @ONLY)
 
 if(HAMOOPI_WEB_BUILD)
-    string(REPLACE "&" "&amp;" HAMOOPI_TITLE_HTML "${title}")
+    string(REPLACE "&" "&amp;" HAMOOPI_TITLE_HTML "HAMOOPI ${version}")
     string(REPLACE "<" "&lt;" HAMOOPI_TITLE_HTML "${HAMOOPI_TITLE_HTML}")
     string(REPLACE ">" "&gt;" HAMOOPI_TITLE_HTML "${HAMOOPI_TITLE_HTML}")
     configure_file("${HAMOOPI_SOURCE_DIR}/platforms/wasm/shell.html"

@@ -134,9 +134,9 @@ void GameLoop_ApresentacaoMode() {
         }
 
         if (platform_host_menu_text_shadows()) {
-            textprintf_right_ex(menu_text_layer, font_debug, 629, 457, makecol(000, 000, 000), -1, "%s", HAMOOPI_BUILD_TITLE);
+            textprintf_right_ex(menu_text_layer, font_debug, 629, 457, makecol(000, 000, 000), -1, "%s", HAMOOPI_BUILD_VERSION);
         }
-        textprintf_right_ex(menu_text_layer, font_debug, 627, 455, makecol(255, 255, 255), -1, "%s", HAMOOPI_BUILD_TITLE);
+        textprintf_right_ex(menu_text_layer, font_debug, 627, 455, makecol(255, 255, 255), -1, "%s", HAMOOPI_BUILD_VERSION);
     }
     if (menu_text_layer) {
         draw_sprite(bufferx, menu_text_layer, 0, 0);
