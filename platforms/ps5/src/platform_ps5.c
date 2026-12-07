@@ -149,6 +149,14 @@ int platform_host_direct_present(void) {
     return 1;
 }
 
+int platform_host_present_frame(const void *pixels, int pitch, int width, int height) {
+    (void)pixels;
+    (void)pitch;
+    (void)width;
+    (void)height;
+    return 0;
+}
+
 /* Defined in the PS5 video driver. Joins the scanout thread before the
    next frame overwrites the window it is still reading. */
 __attribute__((visibility("default"))) void HAMOOPI_PS5_FinishPresent(void);
@@ -159,4 +167,13 @@ void platform_host_finish_frame(void) {
 
 int platform_host_should_continue(void) {
     return 1;
+}
+
+void platform_host_log(const char *text) {
+    (void)text;
+}
+
+int platform_host_open_mixer(void **mixer_out) {
+    (void)mixer_out;
+    return 0;
 }

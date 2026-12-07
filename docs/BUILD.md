@@ -4,6 +4,7 @@ Run these commands from the repository root with Docker running.
 
 | Platform | Command | Main output | Build image |
 | --- | --- | --- | --- |
+| PlayStation 4 | `make -C platforms/ps4 compile` | `platforms/ps4/out/HAMOOPI.pkg` and `HAMOOPI-ps4-Release.zip` | [Dockerfile.ps4](../platforms/ps4/Dockerfile.ps4) |
 | PlayStation 5 | `make -C platforms/ps5 compile` | `platforms/ps5/out/PPSA80211/` and `HAMOOPI-ps5-Release.zip` | [Dockerfile.ps5](../platforms/ps5/Dockerfile.ps5) |
 | Nintendo Switch | `make -C platforms/switch compile` | `build-switch/HAMOOPI.nro` | [Dockerfile.switch](../platforms/switch/Dockerfile.switch) |
 | Web (WebAssembly) | `make -C platforms/wasm compile` | `build-wasm/HAMOOPI.html` | [Dockerfile.wasm](../platforms/wasm/Dockerfile.wasm) |
