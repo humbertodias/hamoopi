@@ -7,15 +7,8 @@ FROM devkitpro/devkita64:latest
 
 WORKDIR /src
 
-# SDL3, SDL3_image, SDL3_mixer and SDL3_ttf are built from source by CMake
-# (devkitPro switch-sdl-3.4 branch). The SDL3 Switch video driver needs Mesa.
-RUN dkp-pacman -Sy --needed --noconfirm \
-      switch-mesa \
-      switch-libdrm_nouveau \
-      switch-pkg-config \
-      switch-zlib \
-      switch-libpng && \
-    git config --system --add safe.directory /src
+# The official image ships the Switch portlibs, including Mesa.
+RUN git config --system --add safe.directory /src
 
 ENV DEVKITPRO=/opt/devkitpro
 ENV DEVKITARM=/opt/devkitpro/devkitARM
