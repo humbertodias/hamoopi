@@ -60,7 +60,7 @@ The fight reads the same debug keys as the desktop build. On this package the ke
 | D-pad left | F11 | Raise the frame rate by 1, up to 60 |
 | D-pad right | F12 | Set the frame rate to 60 |
 
-Create still leaves the match, and Options still pauses, when the touchpad is not held.
+Create still leaves the match, and Options still pauses, when the touchpad is not held. Options or Cross leaves the editor and returns to the menu.
 
 The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/PPSA80211/` when the launcher supplies a different base directory. The game needs write access to save changes to `SETUP.lua` from the options menu.
 

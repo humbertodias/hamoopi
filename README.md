@@ -19,6 +19,7 @@ PTBR
 ## Platforms
 
 - [Nintendo Switch (homebrew)](docs/SWITCH.md)
+- [PlayStation 4 (homebrew)](docs/PS4.md)
 - [PlayStation 5 (homebrew)](docs/PS5.md)
 - [Web (WebAssembly)](docs/WASM.md) — play online: https://humbertodias.github.io/hamoopi/
 - [Mega Drive / Genesis](docs/GENESIS.md)

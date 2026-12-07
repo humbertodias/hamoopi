@@ -163,10 +163,40 @@ static void gameplay_frame_camera(void) {
         if (VScreen_y2 > stage_h) { VScreen_y2 = stage_h; }
     }
 
-    //desliga o efeito de zoom
+    /* Zoom off is a fixed 640x480 window. A locked zoomed rect was stretched into the frame every tick. */
     if (op_Zoom == 0) {
-        if (ZoomMaximoAtingido == 0) { Zoom_eixo = (VScreen_w - VScreen_x) / 2; }
+        int view_w = 640;
+        int view_h = 480;
+        int x;
+        int y;
+        if (view_w > stage_w) {
+            view_w = stage_w;
+        }
+        if (view_h > stage_h) {
+            view_h = stage_h;
+        }
+        x = MeioDaTela * 2 - view_w / 2;
+        y = stage_h - view_h + P[1].ConstanteY + P[2].ConstanteY;
+        if (x < 0) {
+            x = 0;
+        }
+        if (y < 0) {
+            y = 0;
+        }
+        if (x > stage_w - view_w) {
+            x = stage_w - view_w;
+        }
+        if (y > stage_h - view_h) {
+            y = stage_h - view_h;
+        }
+        Zoom_eixo = view_w / 2;
         ZoomMaximoAtingido = 1;
+        VScreen_x = x;
+        VScreen_y = y;
+        VScreen_w = x + view_w;
+        VScreen_h = y + view_h;
+        VScreen_x2 = view_w;
+        VScreen_y2 = view_h;
     }
 
     if (ZoomMaximoAtingido == 1) {

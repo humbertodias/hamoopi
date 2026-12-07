@@ -59,10 +59,21 @@ int platform_host_stage_gpu(void);
 /* 1 = copy the logical frame straight into the window surface. */
 int platform_host_direct_present(void);
 
+/* Display a 640x480 ARGB frame. Return 1 if this host presented it.
+   pitch is the source row stride in bytes. */
+int platform_host_present_frame(const void *pixels, int pitch, int width, int height);
+
 /* Wait until a previous present has finished reading the window. */
 void platform_host_finish_frame(void);
 
 /* Per-frame: return 0 to quit (e.g. applet exit on Switch). */
 int platform_host_should_continue(void);
+
+/* One line for the host boot log. Ignored when the host has nowhere to write. */
+void platform_host_log(const char *text);
+
+/* 1 = *mixer_out is a MIX_Mixer the host plays itself.
+   0 = the caller opens an SDL playback device. */
+int platform_host_open_mixer(void **mixer_out);
 
 #endif /* PLATFORM_HOST_H */

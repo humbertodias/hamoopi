@@ -10,6 +10,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include "config/lua_config.h"
 
 
@@ -107,6 +110,7 @@ static void copy_colorkey(SDL_Surface *src, SDL_Surface *dst) {
 
 static int ensure_mixer(void) {
     SDL_AudioSpec spec;
+    void *host_mixer = NULL;
 
     if (g_mixer) {
         return 1;
@@ -114,6 +118,14 @@ static int ensure_mixer(void) {
     if (!MIX_Init()) {
         fprintf(stderr, "MIX_Init failed: %s\n", SDL_GetError());
         return 0;
+    }
+    if (platform_host_open_mixer(&host_mixer)) {
+        g_mixer = host_mixer;
+        if (!g_mixer) {
+            fprintf(stderr, "host mixer failed: %s\n", SDL_GetError());
+            return 0;
+        }
+        return 1;
     }
     SDL_zero(spec);
     spec.format = SDL_AUDIO_S16;
@@ -575,6 +587,11 @@ static void platform_key_or(int allegro_key, int pressed) {
     }
 }
 
+static int joystick_button(SDL_Joystick *joy, int button) {
+    return joy && SDL_JoystickConnected(joy) && button >= 0 &&
+           button < SDL_GetNumJoystickButtons(joy) && SDL_GetJoystickButton(joy, button);
+}
+
 /* Hold the touchpad, then press another button, to reach the keyboard
  * debug keys. Fight directions and buttons stay up for that pad so the
  * chord does not walk, attack, or leave the match. */
@@ -591,6 +608,34 @@ static void platform_apply_debug_chord(SDL_Gamepad *pad) {
     platform_key_or(PKEY_F10, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
     platform_key_or(PKEY_F11, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
     platform_key_or(PKEY_F12, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
+/* The PS4 virtual pad writes the touchpad at the gamepad index. A mapping
+ * that does not expose that button still leaves the raw button down. */
+static void platform_apply_debug_chord_raw(SDL_Joystick *joy) {
+    platform_key_or(PKEY_F1, joystick_button(joy, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+    platform_key_or(PKEY_F2, joystick_button(joy, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    platform_key_or(PKEY_F3, joystick_button(joy, SDL_GAMEPAD_BUTTON_WEST));
+    platform_key_or(PKEY_F4, joystick_button(joy, SDL_GAMEPAD_BUTTON_NORTH));
+    platform_key_or(PKEY_F5, joystick_button(joy, SDL_GAMEPAD_BUTTON_SOUTH));
+    platform_key_or(PKEY_F6, joystick_button(joy, SDL_GAMEPAD_BUTTON_EAST));
+    platform_key_or(PKEY_F7, joy && SDL_GetJoystickAxis(joy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F8, joy && SDL_GetJoystickAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F9, joystick_button(joy, SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    platform_key_or(PKEY_F10, joystick_button(joy, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
+    platform_key_or(PKEY_F11, joystick_button(joy, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+    platform_key_or(PKEY_F12, joystick_button(joy, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
+static int debug_touchpad_down(SDL_Gamepad *pad, SDL_Joystick *joy) {
+    if (pad && SDL_GamepadConnected(pad) &&
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+        return 1;
+    }
+    if (pad && SDL_GamepadConnected(pad)) {
+        joy = SDL_GetGamepadJoystick(pad);
+    }
+    return joystick_button(joy, SDL_GAMEPAD_BUTTON_TOUCHPAD);
 }
 
 static void platform_apply_gamepad_to_keys(void) {
@@ -649,9 +694,12 @@ static void platform_apply_gamepad_to_keys(void) {
             continue;
         }
 
-        if (p == 0 && pad && SDL_GamepadConnected(pad) &&
-            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
-            platform_apply_debug_chord(pad);
+        if (p == 0 && debug_touchpad_down(pad, g_joys[p])) {
+            if (pad && SDL_GamepadConnected(pad)) {
+                platform_apply_debug_chord(pad);
+            } else {
+                platform_apply_debug_chord_raw(g_joys[p]);
+            }
             continue;
         }
 
@@ -849,11 +897,110 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color) {
     }
 }
 
+/* Allegro draw_sprite copies every pixel that is not the color key. SDL's blit
+   also blends the PNG alpha, which is a full-frame read-modify-write. */
+static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int w, int h, int dx, int dy) {
+    Uint32 key = 0;
+    int has_key;
+    int y;
+
+    if (!src || !dst || !src->pixels || !dst->pixels || src->format != SDL_PIXELFORMAT_ARGB8888 ||
+        dst->format != SDL_PIXELFORMAT_ARGB8888) {
+        return 0;
+    }
+    if (w <= 0 || h <= 0 || sx < 0 || sy < 0 || sx >= src->w || sy >= src->h) {
+        return 1;
+    }
+    if (sx + w > src->w) {
+        w = src->w - sx;
+    }
+    if (sy + h > src->h) {
+        h = src->h - sy;
+    }
+    if (dx < 0) {
+        sx -= dx;
+        w += dx;
+        dx = 0;
+    }
+    if (dy < 0) {
+        sy -= dy;
+        h += dy;
+        dy = 0;
+    }
+    if (w <= 0 || h <= 0 || sx < 0 || sy < 0 || dx >= dst->w || dy >= dst->h) {
+        return 1;
+    }
+    if (dx + w > dst->w) {
+        w = dst->w - dx;
+    }
+    if (dy + h > dst->h) {
+        h = dst->h - dy;
+    }
+    if (w <= 0 || h <= 0 || sx + w > src->w || sy + h > src->h) {
+        return 1;
+    }
+
+    has_key = SDL_GetSurfaceColorKey(src, &key) ? 1 : 0;
+    key &= 0x00FFFFFFu;
+    if (SDL_MUSTLOCK(src)) {
+        SDL_LockSurface(src);
+    }
+    if (SDL_MUSTLOCK(dst)) {
+        SDL_LockSurface(dst);
+    }
+#if defined(__SSE2__)
+    const __m128i rgbmask = _mm_set1_epi32(0x00FFFFFF);
+    const __m128i keyv = _mm_set1_epi32((int)key);
+#endif
+    for (y = 0; y < h; y++) {
+        const Uint32 *srow =
+            (const Uint32 *)((const Uint8 *)src->pixels + (size_t)(sy + y) * (size_t)src->pitch) + sx;
+        Uint32 *drow = (Uint32 *)((Uint8 *)dst->pixels + (size_t)(dy + y) * (size_t)dst->pitch) + dx;
+        int x = 0;
+
+        if (!has_key) {
+            memcpy(drow, srow, (size_t)w * sizeof(Uint32));
+            continue;
+        }
+#if defined(__SSE2__)
+        for (; x + 4 <= w; x += 4) {
+            __m128i px = _mm_loadu_si128((const __m128i *)(srow + x));
+            __m128i transparent = _mm_cmpeq_epi32(_mm_and_si128(px, rgbmask), keyv);
+            __m128i old = _mm_loadu_si128((const __m128i *)(drow + x));
+            __m128i merged = _mm_or_si128(_mm_andnot_si128(transparent, px), _mm_and_si128(old, transparent));
+            _mm_storeu_si128((__m128i *)(drow + x), merged);
+        }
+#endif
+        for (; x < w; x++) {
+            Uint32 pixel = srow[x];
+            if ((pixel & 0x00FFFFFFu) != key) {
+                drow[x] = pixel;
+            }
+        }
+    }
+    if (SDL_MUSTLOCK(dst)) {
+        SDL_UnlockSurface(dst);
+    }
+    if (SDL_MUSTLOCK(src)) {
+        SDL_UnlockSurface(src);
+    }
+    return 1;
+}
+
+static void blit_sprite_rect(SDL_Surface *src, SDL_Surface *dst, int w, int h, int x, int y) {
+    /* Wider than a fight frame: full-screen menus and the select portraits.
+       SDL's alpha blend of those misses vblank. Narrower sprites keep the blend. */
+    if (w >= 256 && blit_argb_key(src, dst, 0, 0, w, h, x, y)) {
+        return;
+    }
+    SDL_Rect src_rect = {0, 0, w, h};
+    SDL_Rect dest_rect = {x, y, w, h};
+    SDL_BlitSurface(src, &src_rect, dst, &dest_rect);
+}
+
 void platform_draw_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
     if (dest && dest->surface && src && src->surface && src->w > 0 && src->h > 0) {
-        SDL_Rect src_rect = { 0, 0, src->w, src->h };
-        SDL_Rect dest_rect = { x, y, src->w, src->h };
-        SDL_BlitSurface((SDL_Surface*)src->surface, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+        blit_sprite_rect((SDL_Surface *)src->surface, (SDL_Surface *)dest->surface, src->w, src->h, x, y);
     }
 }
 
@@ -1082,9 +1229,7 @@ void platform_draw_sprite_h_flip(PlatformBitmap *dest, PlatformBitmap *src, int 
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_draw_sprite_v_flip(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
@@ -1115,9 +1260,7 @@ void platform_draw_sprite_v_flip(PlatformBitmap *dest, PlatformBitmap *src, int 
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_draw_sprite_vh_flip(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
@@ -1149,9 +1292,7 @@ void platform_draw_sprite_vh_flip(PlatformBitmap *dest, PlatformBitmap *src, int
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_silhouette_nontransparent(PlatformBitmap *bitmap, PlatformColor transparent, PlatformColor fill) {
@@ -1384,18 +1525,87 @@ int platform_bitmap_height(PlatformBitmap *bitmap) {
 // ============================================================================
 
 
+/* Read the whole file. A short read from the package leaves FreeType with
+   a face that opens and then draws nothing. */
+static void *slurp_file(const char *path, size_t *out_size) {
+    FILE *file = fopen(path, "rb");
+    long size;
+    unsigned char *bytes;
+    size_t got = 0;
+
+    if (!file) {
+        return NULL;
+    }
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        return NULL;
+    }
+    size = ftell(file);
+    if (size <= 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return NULL;
+    }
+    bytes = (unsigned char *)malloc((size_t)size);
+    if (!bytes) {
+        fclose(file);
+        return NULL;
+    }
+    while (got < (size_t)size) {
+        size_t n = fread(bytes + got, 1, (size_t)size - got, file);
+        if (n == 0) {
+            break;
+        }
+        got += n;
+    }
+    fclose(file);
+    if (got != (size_t)size) {
+        free(bytes);
+        return NULL;
+    }
+    *out_size = got;
+    return bytes;
+}
+
 PlatformFont* platform_load_font(const char *filename, void *palette, void *param) {
     char resolved[1024];
+    char note[160];
     const char *path = resolve_asset_path(filename, resolved, sizeof(resolved));
 
     int size = 16;  // Default size
-    TTF_Font *font = TTF_OpenFont(path, (float)size);
+    size_t bytes_n = 0;
+    void *bytes = slurp_file(path, &bytes_n);
+    TTF_Font *font = NULL;
+    int from_memory = 0;
+    int looks_like_font = bytes && bytes_n > 16 &&
+        (((const unsigned char *)bytes)[0] == 0x00 ||
+         ((const unsigned char *)bytes)[0] == 'O' ||
+         ((const unsigned char *)bytes)[0] == 't');
+
+    if (bytes && looks_like_font) {
+        SDL_IOStream *io = SDL_IOFromConstMem(bytes, bytes_n);
+        if (io) {
+            font = TTF_OpenFontIO(io, true, (float)size);
+            from_memory = font != NULL;
+        }
+    }
+    if (!font) {
+        font = TTF_OpenFont(path, (float)size);
+    }
+    snprintf(note, sizeof(note), "font %s bytes=%u %s%s",
+             path, (unsigned)bytes_n, font ? "ok" : "fail ",
+             font ? "" : SDL_GetError());
+    platform_host_log(note);
 
     if (!font) {
+        free(bytes);
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "TTF_OpenFont failed for '%s': %s",
                      path, SDL_GetError());
         return NULL;
+    }
+    if (!from_memory) {
+        free(bytes);
+        bytes = NULL;
     }
 
     PlatformFont *pf = (PlatformFont*)malloc(sizeof(PlatformFont));
@@ -1403,10 +1613,12 @@ PlatformFont* platform_load_font(const char *filename, void *palette, void *para
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "malloc() failed when allocating PlatformFont.");
         TTF_CloseFont(font);
+        free(bytes);
         return NULL;
     }
 
     pf->font = font;
+    pf->file = bytes;
     pf->size = size;
 
     return pf;
@@ -1418,6 +1630,7 @@ void platform_destroy_font(PlatformFont *font) {
         if (font->font) {
             TTF_CloseFont(font->font);
         }
+        free(font->file);
         free(font);
     }
 }
@@ -1477,13 +1690,63 @@ static void blit_text_surface(SDL_Surface *text, SDL_Surface *dest, int x, int y
     SDL_UnlockSurface(text);
 }
 
+static int argb_max_alpha(SDL_Surface *text) {
+    int max_alpha = 0;
+    int y;
+
+    if (!text || !text->pixels || text->format != SDL_PIXELFORMAT_ARGB8888) {
+        return -1;
+    }
+    SDL_LockSurface(text);
+    for (y = 0; y < text->h; y++) {
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)text->pixels + y * text->pitch);
+        int x;
+        for (x = 0; x < text->w; x++) {
+            int alpha = (int)((row[x] >> 24) & 0xFF);
+            if (alpha > max_alpha) {
+                max_alpha = alpha;
+            }
+        }
+    }
+    SDL_UnlockSurface(text);
+    return max_alpha;
+}
+
 void platform_textout_ex(PlatformBitmap *bitmap, PlatformFont *font,
                         const char *text, int x, int y,
                         PlatformColor color, PlatformColor bg) {
+    static int text_checked = 0;
+    static int text_solid = 0;
+
     if (bitmap && bitmap->surface && font && font->font && text) {
         SDL_Color fg = { (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 255 };
-        SDL_Surface *text_surface = TTF_RenderText_Blended((TTF_Font *)font->font, text, 0, fg);
+        SDL_Surface *text_surface = NULL;
 
+        if (!text_solid) {
+            text_surface = TTF_RenderText_Blended((TTF_Font *)font->font, text, 0, fg);
+        }
+        if (!text_checked) {
+            char note[160];
+            text_checked = 1;
+            if (!text_surface) {
+                snprintf(note, sizeof(note), "text render failed: %s", SDL_GetError());
+                platform_host_log(note);
+                text_solid = 1;
+            } else {
+                int max_alpha = argb_max_alpha(text_surface);
+                snprintf(note, sizeof(note), "text %dx%d amax=%d",
+                         text_surface->w, text_surface->h, max_alpha);
+                platform_host_log(note);
+                if (max_alpha >= 0 && max_alpha < 16) {
+                    SDL_DestroySurface(text_surface);
+                    text_surface = NULL;
+                    text_solid = 1;
+                }
+            }
+        }
+        if (!text_surface) {
+            text_surface = TTF_RenderText_Solid((TTF_Font *)font->font, text, 0, fg);
+        }
         if (text_surface) {
             blit_text_surface(text_surface, (SDL_Surface *)bitmap->surface, x, y);
             SDL_DestroySurface(text_surface);
@@ -1544,7 +1807,10 @@ void platform_textprintf_centre_ex(PlatformBitmap *bitmap, PlatformFont *font,
 
 int platform_install_sound(int digi, int midi, const char *cfg) {
     if (!TTF_Init()) {
-        fprintf(stderr, "TTF_Init failed: %s\n", SDL_GetError());
+        char note[160];
+        snprintf(note, sizeof(note), "TTF_Init failed: %s", SDL_GetError());
+        platform_host_log(note);
+        fprintf(stderr, "%s\n", note);
         return -1;
     }
 
@@ -1963,6 +2229,12 @@ void platform_present_bitmap(PlatformBitmap *src) {
     /* The PS5 scanout swaps red and blue while it expands the frame.
        Copy the ARGB bytes straight across; a per-pixel swap here is a
        second full-frame pass. */
+    if (platform_host_direct_present() &&
+        surf->format == SDL_PIXELFORMAT_ARGB8888 &&
+        surf->w >= 640 && surf->h >= 480 &&
+        platform_host_present_frame(surf->pixels, surf->pitch, 640, 480)) {
+        return;
+    }
     if (platform_host_direct_present() && g_window &&
         surf->format == SDL_PIXELFORMAT_ARGB8888 &&
         surf->w >= 640 && surf->h >= 480) {

@@ -74,9 +74,26 @@ int platform_host_direct_present(void) {
     return 0;
 }
 
+int platform_host_present_frame(const void *pixels, int pitch, int width, int height) {
+    (void)pixels;
+    (void)pitch;
+    (void)width;
+    (void)height;
+    return 0;
+}
+
 void platform_host_finish_frame(void) {
 }
 
 int platform_host_should_continue(void) {
     return 1;
+}
+
+void platform_host_log(const char *text) {
+    (void)text;
+}
+
+int platform_host_open_mixer(void **mixer_out) {
+    (void)mixer_out;
+    return 0;
 }

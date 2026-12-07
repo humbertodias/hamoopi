@@ -15,6 +15,7 @@ struct PlatformBitmap {
 
 struct PlatformFont {
     void *font;     // TTF_Font*
+    void *file;     // font bytes kept alive for the TTF stream, or NULL
     int size;
 };
 

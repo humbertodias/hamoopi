@@ -1,6 +1,6 @@
 # Match settings
 
-Desktop, Switch, PS5, WebAssembly, Genesis, and SNES share the settings for round count, time, and starting health and special meter for each player. Desktop, Switch, PS5, and WebAssembly read the `CONFIG` table in `SETUP.lua`. Genesis and SNES use cartridge SRAM. On either console, Player 1 opens the settings with **Up + Start** before either fighter is confirmed.
+Desktop, Switch, PS4, PS5, WebAssembly, Genesis, and SNES share the settings for round count, time, and starting health and special meter for each player. Desktop, Switch, PS4, PS5, and WebAssembly read the `CONFIG` table in `SETUP.lua`. Genesis and SNES use cartridge SRAM. On either console, Player 1 opens the settings with **Up + Start** before either fighter is confirmed.
 
 The defaults are three rounds, 99 seconds, 1000 health and zero special meter. A rematch reapplies these starting settings. Between rounds of the same match, health refills and special meter carries over. Display, audio, and controller bindings are configured by each platform.
 
