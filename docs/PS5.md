@@ -25,6 +25,9 @@ You need a PS5 environment that already scans `/data/homebrew` for title folders
    ```text
    /data/homebrew/PPSA80211/
    ├── eboot.bin
+   ├── eboot.elf
+   ├── sce_module/
+   │   └── libc.prx
    ├── sce_sys/
    │   ├── icon0.png
    │   └── param.json
@@ -36,7 +39,7 @@ You need a PS5 environment that already scans `/data/homebrew` for title folders
        └── system/
    ```
 
-4. Let the scanner register the folder, then start HAMOOPI. Connect a DualSense. The game opens the desktop menus.
+4. Let the scanner register the folder, then start HAMOOPI from the home screen. `eboot.bin` is the signed native title, and `sce_module/libc.prx` is the clean-room companion it loads. Connect a DualSense. The game opens the desktop menus. `eboot.elf` remains the payload build for the Homebrew Loader.
 
 The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/PPSA80211/` when the launcher supplies a different base directory. The game needs write access to save changes to `SETUP.lua` from the options menu.
 
@@ -45,6 +48,9 @@ The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/P
 | Symptom | What to check |
 |---|---|
 | The scanner does not list the game | Confirm `eboot.bin` and `sce_sys/param.json` sit directly inside `/data/homebrew/PPSA80211/`, with no extra folder around them, and that `titleId` is `PPSA80211`. |
+| The icon reports CE-100008-9 | `eboot.bin` is still a payload ELF. Rebuild the package so `eboot.bin` starts with the FSELF magic and `sce_module/libc.prx` is beside it. |
+| The icon reports CE-108255-1 | The process started and then died. `eboot.bin` and `sce_module/libc.prx` must be mode 0755 on the console; a copy over FTP often lands as 0644. A fault inside `eboot.bin` during `SDL_Init` is `sceKeyboardInit`: a native title stubs that call, and the IME calls, so they are not imported. |
+| The title stays on a black screen | The shell hides its splash before the first frame. Game files are read from `/app0/`. `access()` returns EPERM there, so the title probes `SETUP.lua` with `open()` and changes directory to `/app0`. The native title writes `/data/hamoopi/hamoopi.log`, or `/download0/hamoopi.log` when that directory cannot be created. |
 | Startup reports a configuration error or missing assets | Check that `SETUP.lua` and `data/catalog.lua` are at the paths shown above, then verify that the full `data/` directory was copied. |
 | Settings revert after exiting | Check that the game can write to `SETUP.lua` and its parent directory. |
 | The game exits before showing a menu | If your launcher displays logs, capture the first SDL error. Successful video initialization reports `SDL video driver: ps5`. |

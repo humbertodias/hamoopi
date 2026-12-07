@@ -1,16 +1,25 @@
 {
-  "titleId": "PPSA80211",
-  "conceptId": "80211",
-  "contentId": "IV9999-PPSA80211_00-HAMOOPI000000000",
-  "contentVersion": "01.000.000",
-  "masterVersion": "01.00",
+  "ageLevel": {
+    "default": 0
+  },
   "applicationCategoryType": 0,
   "applicationDrmType": "free",
-  "contentBadgeType": 1,
   "attribute": 0,
-  "attribute2": 0,
-  "attribute3": 0,
-  "downloadDataSize": 0,
+  "conceptId": "80211",
+  "contentBadgeType": 1,
+  "contentId": "IV0000-PPSA80211_00-HAMOOPI000000000",
+  "contentVersion": "01.000.000",
+  "downloadDataSize": 256,
+  "kernel": {
+    "flexibleMemorySize": 268435456
+  },
+  "gameIntent": {
+    "permittedIntents": [
+      {
+        "intentType": "launchActivity"
+      }
+    ]
+  },
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
@@ -20,11 +29,8 @@
       "titleName": "HAMOOPI"
     }
   },
-  "gameIntent": {
-    "permittedIntents": [
-      {
-        "intentType": "launchActivity"
-      }
-    ]
-  }
+  "masterVersion": "01.00",
+  "requiredSystemSoftwareVersion": "0x0000000000000000",
+  "sdkVersion": "0x0000000000000000",
+  "titleId": "PPSA80211"
 }

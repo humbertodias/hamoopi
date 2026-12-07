@@ -56,6 +56,9 @@ int platform_host_menu_text_shadows(void);
 /* 1 = composite the stage on the GPU. Switch stays on the software path. */
 int platform_host_stage_gpu(void);
 
+/* 1 = copy the logical frame straight into the window surface. */
+int platform_host_direct_present(void);
+
 /* Per-frame: return 0 to quit (e.g. applet exit on Switch). */
 int platform_host_should_continue(void);
 

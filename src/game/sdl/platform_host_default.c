@@ -70,6 +70,10 @@ int platform_host_stage_gpu(void) {
     return 1;
 }
 
+int platform_host_direct_present(void) {
+    return 0;
+}
+
 int platform_host_should_continue(void) {
     return 1;
 }

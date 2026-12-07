@@ -1529,6 +1529,12 @@ int main() {
     frame_start_time = platform_get_ticks();
 
     while (sair == 0 && platform_host_should_continue()) {
+        static int frame_logged = 0;
+        if (!frame_logged) {
+            frame_logged = 1;
+            fprintf(stderr, "hamoopi: frame\n");
+            fflush(stderr);
+        }
         // Start of frame timing (only used when software FPS limit is active)
         uint64_t frame_begin = platform_host_software_fps_limit() ? platform_get_ticks() : 0;
         

@@ -826,6 +826,12 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color) {
 }
 
 void platform_draw_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
+    static int logged = 0;
+    if (!logged) {
+        logged = 1;
+        fprintf(stderr, "hamoopi: draw\n");
+        fflush(stderr);
+    }
     if (dest && dest->surface && src && src->surface && src->w > 0 && src->h > 0) {
         SDL_Rect src_rect = { 0, 0, src->w, src->h };
         SDL_Rect dest_rect = { x, y, src->w, src->h };
@@ -1640,10 +1646,20 @@ void platform_destroy_midi(PlatformMidi *midi) {
 int platform_play_sample(PlatformSample *sample, int vol, int pan, int freq, int loop) {
     MIX_Track *track;
     float gain;
+    static int logged = 0;
 
     (void)pan;
     (void)freq;
+    if (!logged) {
+        fprintf(stderr, "hamoopi: sample\n");
+        fflush(stderr);
+    }
     if (!sample || !sample->chunk || !g_mixer) {
+        if (!logged) {
+            logged = 1;
+            fprintf(stderr, "hamoopi: sample skipped\n");
+            fflush(stderr);
+        }
         return -1;
     }
     if (!sample->track) {
@@ -1654,11 +1670,21 @@ int platform_play_sample(PlatformSample *sample, int vol, int pan, int freq, int
     }
     track = (MIX_Track *)sample->track;
     if (!track || !MIX_SetTrackAudio(track, (MIX_Audio *)sample->chunk)) {
+        if (!logged) {
+            logged = 1;
+            fprintf(stderr, "hamoopi: sample rejected\n");
+            fflush(stderr);
+        }
         return -1;
     }
     gain = ((vol < 0) ? 0 : (vol > 255 ? 255 : vol)) / 255.0f;
     MIX_SetTrackGain(track, gain);
     play_track_loops(track, loop);
+    if (!logged) {
+        logged = 1;
+        fprintf(stderr, "hamoopi: sample done\n");
+        fflush(stderr);
+    }
     return 0;
 }
 
@@ -1931,11 +1957,43 @@ void platform_present_screen(void) {
 }
 
 void platform_present_bitmap(PlatformBitmap *src) {
+    static int logged = 0;
+    if (!logged) {
+        logged = 1;
+        fprintf(stderr, "hamoopi: present\n");
+        fflush(stderr);
+    }
     if (!src || !src->surface || !g_renderer || !g_screen_texture) {
         return;
     }
 
     SDL_Surface *surf = (SDL_Surface *)src->surface;
+    /* The software window is ABGR. Copy the ARGB frame into it with the
+       channel swap, then the scanout swizzle reads those bytes. */
+    if (platform_host_direct_present() && g_window &&
+        surf->format == SDL_PIXELFORMAT_ARGB8888 &&
+        surf->w >= 640 && surf->h >= 480) {
+        SDL_Surface *window = SDL_GetWindowSurface(g_window);
+        if (window && window->format == SDL_PIXELFORMAT_ABGR8888 &&
+            window->w == 640 && window->h == 480 && window->pixels) {
+            const int src_stride = surf->pitch / 4;
+            const int dst_stride = window->pitch / 4;
+            const uint32_t *src_px = (const uint32_t *)surf->pixels;
+            uint32_t *dst_px = (uint32_t *)window->pixels;
+            for (int y = 0; y < 480; ++y) {
+                const uint32_t *srow = src_px + (size_t)y * (size_t)src_stride;
+                uint32_t *drow = dst_px + (size_t)y * (size_t)dst_stride;
+                for (int x = 0; x < 640; ++x) {
+                    const uint32_t p = srow[x];
+                    drow[x] = (p & 0xFF00FF00u) |
+                              ((p & 0x00FF0000u) >> 16) |
+                              ((p & 0x000000FFu) << 16);
+                }
+            }
+            SDL_UpdateWindowSurface(g_window);
+            return;
+        }
+    }
     // Upload the top-left logical backbuffer region; pitch may be wider (e.g. bufferx).
     SDL_UpdateTexture(g_screen_texture, NULL, surf->pixels, surf->pitch);
     SDL_RenderClear(g_renderer);

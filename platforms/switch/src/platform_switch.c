@@ -128,6 +128,10 @@ int platform_host_stage_gpu(void) {
     return 0;
 }
 
+int platform_host_direct_present(void) {
+    return 0;
+}
+
 int platform_host_should_continue(void) {
     return appletMainLoop() ? 1 : 0;
 }
