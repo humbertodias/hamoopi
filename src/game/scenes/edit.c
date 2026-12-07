@@ -1,7 +1,14 @@
 #include "edit.h"
 
 void GameLoop_EditMode() {
-    if (key[KEY_ESC] && scene == SCENE_EDIT) {
+    /* Options and Cross return to the menu. Escape still leaves from a keyboard.
+       The press that opened the editor is ignored until the menu timer arms. */
+    int leave_editor = key[KEY_ESC] && scene == SCENE_EDIT;
+    if (!leave_editor && scene == SCENE_EDIT && timermenus >= 15 && ED_MovimentaPivot == 0 &&
+        P[1].key_START_pressed == 1) {
+        leave_editor = 1;
+    }
+    if (leave_editor) {
         play_sample(back, 255, 128, 1000, 0);
         FadeCtr = 255;
         FadeIN = 0;

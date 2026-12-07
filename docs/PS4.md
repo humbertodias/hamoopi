@@ -24,6 +24,21 @@ Assets are read from `/app0` by absolute path. The package directory itself cann
 
 ## Controls
 
-The first two DualShock controllers are player one and player two. The D-pad and the left stick move. Cross, Circle, Square, Triangle, L1 and R1 are the six attack buttons, in that order, using the binds in `SETUP.lua`. Options is Start.
+The first two DualShock controllers are player one and player two. The D-pad and the left stick move. Cross, Circle, Square, Triangle, L1 and R1 are the six attack buttons, in that order, using the binds in `SETUP.lua`. Options is Start. Options or Cross leaves the editor and returns to the menu.
 
-Hold the touchpad, then press another button, to send the same debug keys as the [PS5 build](PS5.md). The touchpad by itself does nothing, and fight directions and attacks stay up while it is held.
+The fight reads the same debug keys as the desktop build. Hold the touchpad on the first DualShock, then press another button. That button does not also move, attack, pause, or leave the match. The touchpad by itself does nothing. Toggles register once per press. Energy and FPS changes repeat while the button stays down. The shortcuts are read once the match has been on screen for 15 frames.
+
+| Hold the touchpad and press | Desktop key | Effect |
+|---|---|---|
+| R1 | F2 | Show or hide hitboxes and hurtboxes |
+| L1 | F1 | Show or hide the debug overlay |
+| Square | F3 | Show or hide the input display |
+| Triangle | F4 | Show or hide frame data |
+| Cross | F5 | Lower P1 energy |
+| Circle | F6 | Raise P1 energy |
+| L2 | F7 | Lower P2 energy |
+| R2 | F8 | Raise P2 energy |
+| L3 | F9 | Set the frame rate to 1 |
+| R3 | F10 | Lower the frame rate by 1, down to 1 |
+| D-pad left | F11 | Raise the frame rate by 1, up to 60 |
+| D-pad right | F12 | Set the frame rate to 60 |

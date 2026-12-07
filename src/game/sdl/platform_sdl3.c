@@ -587,6 +587,11 @@ static void platform_key_or(int allegro_key, int pressed) {
     }
 }
 
+static int joystick_button(SDL_Joystick *joy, int button) {
+    return joy && SDL_JoystickConnected(joy) && button >= 0 &&
+           button < SDL_GetNumJoystickButtons(joy) && SDL_GetJoystickButton(joy, button);
+}
+
 /* Hold the touchpad, then press another button, to reach the keyboard
  * debug keys. Fight directions and buttons stay up for that pad so the
  * chord does not walk, attack, or leave the match. */
@@ -603,6 +608,34 @@ static void platform_apply_debug_chord(SDL_Gamepad *pad) {
     platform_key_or(PKEY_F10, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
     platform_key_or(PKEY_F11, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
     platform_key_or(PKEY_F12, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
+/* The PS4 virtual pad writes the touchpad at the gamepad index. A mapping
+ * that does not expose that button still leaves the raw button down. */
+static void platform_apply_debug_chord_raw(SDL_Joystick *joy) {
+    platform_key_or(PKEY_F1, joystick_button(joy, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+    platform_key_or(PKEY_F2, joystick_button(joy, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    platform_key_or(PKEY_F3, joystick_button(joy, SDL_GAMEPAD_BUTTON_WEST));
+    platform_key_or(PKEY_F4, joystick_button(joy, SDL_GAMEPAD_BUTTON_NORTH));
+    platform_key_or(PKEY_F5, joystick_button(joy, SDL_GAMEPAD_BUTTON_SOUTH));
+    platform_key_or(PKEY_F6, joystick_button(joy, SDL_GAMEPAD_BUTTON_EAST));
+    platform_key_or(PKEY_F7, joy && SDL_GetJoystickAxis(joy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F8, joy && SDL_GetJoystickAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F9, joystick_button(joy, SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    platform_key_or(PKEY_F10, joystick_button(joy, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
+    platform_key_or(PKEY_F11, joystick_button(joy, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+    platform_key_or(PKEY_F12, joystick_button(joy, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
+static int debug_touchpad_down(SDL_Gamepad *pad, SDL_Joystick *joy) {
+    if (pad && SDL_GamepadConnected(pad) &&
+        SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+        return 1;
+    }
+    if (pad && SDL_GamepadConnected(pad)) {
+        joy = SDL_GetGamepadJoystick(pad);
+    }
+    return joystick_button(joy, SDL_GAMEPAD_BUTTON_TOUCHPAD);
 }
 
 static void platform_apply_gamepad_to_keys(void) {
@@ -661,9 +694,12 @@ static void platform_apply_gamepad_to_keys(void) {
             continue;
         }
 
-        if (p == 0 && pad && SDL_GamepadConnected(pad) &&
-            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
-            platform_apply_debug_chord(pad);
+        if (p == 0 && debug_touchpad_down(pad, g_joys[p])) {
+            if (pad && SDL_GamepadConnected(pad)) {
+                platform_apply_debug_chord(pad);
+            } else {
+                platform_apply_debug_chord_raw(g_joys[p]);
+            }
             continue;
         }
 
