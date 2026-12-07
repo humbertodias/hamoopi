@@ -58,6 +58,7 @@ void GameLoop_OptionsMode() {
         ModoFullscreen = get_config_int("CONFIG", "FullScreen", 0);
         op_desenhar_sombras = get_config_int("CONFIG", "draw_shadows", 1);
         op_Zoom = get_config_int("CONFIG", "zoom", 1);
+        platform_host_apply_game_defaults(&op_desenhar_sombras, &op_Zoom);
         Draw_Input = get_config_int("CONFIG", "show_inputs", 0);
         op_sound_volume = get_config_int("CONFIG", "sound_volume", 255);
         op_sfx_volume = get_config_int("CONFIG", "sfx_volume", 255);

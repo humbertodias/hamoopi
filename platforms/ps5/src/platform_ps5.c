@@ -127,8 +127,14 @@ int platform_host_software_fps_limit(void) {
 }
 
 void platform_host_apply_game_defaults(int *draw_shadows, int *zoom) {
-    (void)draw_shadows;
-    (void)zoom;
+    /* Zoom stretch_blits the camera every fight frame, and each new shadow
+       walks the sprite. Both keep the software frame off 60. */
+    if (draw_shadows) {
+        *draw_shadows = 0;
+    }
+    if (zoom) {
+        *zoom = 0;
+    }
 }
 
 int platform_host_menu_text_shadows(void) {

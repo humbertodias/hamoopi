@@ -1,5 +1,7 @@
+/* hamoopi: tile draw begin */
 static uint32_t *ps5_tile_staging;
 static size_t ps5_tile_staging_pixels;
+static int ps5_flip_pending;
 
 static size_t PS5_TiledPixels(int width, int height)
 {
@@ -94,11 +96,12 @@ static void PS5_DrawPixelsAsTiles(const uint32_t *src, int src_stride,
 }
 
 /* hamoopi: game tiles
-   Integer 2x of the 640x480 frame into 1280x960, centered at (320, 60).
-   An even destination row and the next one sit four pixels apart in the
-   tile, so each source pair is eight contiguous pixels written twice.
-   Three workers are created once and only write the cached staging buffer. */
-#define PS5_GAME_WORKERS 3
+   Integer 2x of the 640x480 ARGB frame into 1280x960, centered at (320, 60).
+   Red and blue are swapped while the pair is expanded. An even destination
+   row and the next one sit four pixels apart in the tile, so each source
+   pair is eight contiguous pixels written twice. Workers are created once
+   and only write the cached staging buffer. They sleep between frames. */
+#define PS5_GAME_WORKERS 7
 
 typedef struct PS5_GameJob {
     const uint32_t *src;
@@ -121,6 +124,8 @@ static void PS5_DrawGameBand(const uint32_t *src, int src_stride, uint32_t *tile
     const int origin_x = 320;
     const int origin_y = 60;
     const size_t row_pitch = (size_t)PS5_TILE_HEIGHT * (size_t)dst_w;
+    const __m128i ag_mask = _mm_set1_epi32((int)0xFF00FF00u);
+    const __m128i rb_mask = _mm_set1_epi32(0x00FF00FF);
 
     for (int sy = y0; sy < y1; ++sy) {
         const uint32_t *row = src + (size_t)sy * (size_t)src_stride;
@@ -130,14 +135,15 @@ static void PS5_DrawGameBand(const uint32_t *src, int src_stride, uint32_t *tile
 
         for (int sx = 0; sx < 640; sx += 2) {
             const int dx = origin_x + sx * 2;
-            const uint32_t p = row[sx];
-            const uint32_t q = row[sx + 1];
+            __m128i v = _mm_set_epi32(0, 0, (int)row[sx + 1], (int)row[sx]);
+            __m128i rb = _mm_and_si128(v, rb_mask);
             uint32_t *pixel = tiled + row_base +
                               (size_t)PS5_TILE_SIZE * (size_t)(dx / PS5_TILE_WIDTH) +
                               map[dx % PS5_TILE_WIDTH];
-            const __m128i v = _mm_unpacklo_epi64(_mm_set1_epi32((int)p),
-                                                 _mm_set1_epi32((int)q));
 
+            rb = _mm_or_si128(_mm_srli_epi32(rb, 16), _mm_slli_epi32(rb, 16));
+            v = _mm_or_si128(_mm_and_si128(v, ag_mask), rb);
+            v = _mm_unpacklo_epi32(v, v);
             _mm_storeu_si128((__m128i *)pixel, v);
             _mm_storeu_si128((__m128i *)(pixel + 4), v);
         }
@@ -208,3 +214,4 @@ static void PS5_DrawGameTiles(const uint32_t *src, int src_stride, uint32_t *dst
         PS5_CopyScanout(dst, tiled, tiled_pixels);
     }
 }
+/* hamoopi: tile draw end */

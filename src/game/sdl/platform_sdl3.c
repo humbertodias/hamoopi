@@ -1936,8 +1936,9 @@ void platform_present_bitmap(PlatformBitmap *src) {
     }
 
     SDL_Surface *surf = (SDL_Surface *)src->surface;
-    /* The software window is ABGR. Copy the ARGB frame into it with the
-       channel swap, then the scanout swizzle reads those bytes. */
+    /* The PS5 scanout swaps red and blue while it expands the frame.
+       Copy the ARGB bytes straight across; a per-pixel swap here is a
+       second full-frame pass. */
     if (platform_host_direct_present() && g_window &&
         surf->format == SDL_PIXELFORMAT_ARGB8888 &&
         surf->w >= 640 && surf->h >= 480) {
@@ -1949,14 +1950,9 @@ void platform_present_bitmap(PlatformBitmap *src) {
             const uint32_t *src_px = (const uint32_t *)surf->pixels;
             uint32_t *dst_px = (uint32_t *)window->pixels;
             for (int y = 0; y < 480; ++y) {
-                const uint32_t *srow = src_px + (size_t)y * (size_t)src_stride;
-                uint32_t *drow = dst_px + (size_t)y * (size_t)dst_stride;
-                for (int x = 0; x < 640; ++x) {
-                    const uint32_t p = srow[x];
-                    drow[x] = (p & 0xFF00FF00u) |
-                              ((p & 0x00FF0000u) >> 16) |
-                              ((p & 0x000000FFu) << 16);
-                }
+                memcpy(dst_px + (size_t)y * (size_t)dst_stride,
+                       src_px + (size_t)y * (size_t)src_stride,
+                       640 * sizeof(uint32_t));
             }
             SDL_UpdateWindowSurface(g_window);
             return;

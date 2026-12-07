@@ -296,6 +296,38 @@ include(FetchContent)
         endif()
     endif()
 
+    # Keep the fetched SDL video source on the tile drawer in platforms/ps5/sdl.
+    # A configure that already applied the first patch must still pick up a
+    # newer drawer, and must wait for the previous flip before the next one.
+    if(HAMOOPI_PS5 AND EXISTS "${sdl3_SOURCE_DIR}/src/video/ps5/SDL_ps5video.c")
+        file(READ "${sdl3_SOURCE_DIR}/src/video/ps5/SDL_ps5video.c" _ps5_vid_now)
+        set(_ps5_vid_before "${_ps5_vid_now}")
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/platforms/ps5/sdl/ps5_tile_draw.inc" _ps5_tile_draw)
+        string(FIND "${_ps5_vid_now}" "/* hamoopi: tile draw begin */" _ps5_tile_begin)
+        string(FIND "${_ps5_vid_now}" "/* hamoopi: tile draw end */" _ps5_tile_end)
+        if(NOT _ps5_tile_begin EQUAL -1 AND NOT _ps5_tile_end EQUAL -1 AND _ps5_tile_end GREATER _ps5_tile_begin)
+            string(LENGTH "/* hamoopi: tile draw end */" _ps5_tile_end_len)
+            math(EXPR _ps5_tile_after "${_ps5_tile_end} + ${_ps5_tile_end_len}")
+            string(SUBSTRING "${_ps5_vid_now}" 0 ${_ps5_tile_begin} _ps5_tile_prefix)
+            string(SUBSTRING "${_ps5_vid_now}" ${_ps5_tile_after} -1 _ps5_tile_suffix)
+            set(_ps5_vid_now "${_ps5_tile_prefix}${_ps5_tile_draw}${_ps5_tile_suffix}")
+        endif()
+        string(FIND "${_ps5_vid_now}" "hamoopi: flip overlap" _ps5_flip_patched)
+        if(_ps5_flip_patched EQUAL -1)
+            string(REPLACE
+                "    if (!PS5_EnsurePresentation(_this)) {\n        return false;\n    }\n    if (surface->w == 640 && surface->h == 480 &&"
+                "    if (!PS5_EnsurePresentation(_this)) {\n        return false;\n    }\n    /* hamoopi: flip overlap\n       The flip queue holds one request. Waiting after SubmitFlip stalls the\n       next frame until vblank. Wait here, before the back buffer is reused,\n       so game logic runs while the previous frame stays on screen. */\n    if (ps5_flip_pending) {\n        if (sceKernelWaitEqueue(device_data->evt_queue, &event, 1, &count, &timeout) != 0) {\n            return SDL_SetError(\"sceKernelWaitEqueue failed\") == 0;\n        }\n        ps5_flip_pending = 0;\n    }\n    if (surface->w == 640 && surface->h == 480 &&"
+                _ps5_vid_now "${_ps5_vid_now}")
+            string(REPLACE
+                "    if (sceVideoOutSubmitFlip(device_data->handle, index, 1, device_data->frame_id) != 0) {\n        return SDL_SetError(\"sceVideoOutSubmitFlip failed\") == 0;\n    }\n    if (sceKernelWaitEqueue(device_data->evt_queue, &event, 1, &count, &timeout) != 0) {\n        return SDL_SetError(\"sceKernelWaitEqueue failed\") == 0;\n    }\n    ++device_data->frame_id;"
+                "    if (sceVideoOutSubmitFlip(device_data->handle, index, 1, device_data->frame_id) != 0) {\n        return SDL_SetError(\"sceVideoOutSubmitFlip failed\") == 0;\n    }\n    ps5_flip_pending = 1;\n    ++device_data->frame_id;"
+                _ps5_vid_now "${_ps5_vid_now}")
+        endif()
+        if(NOT _ps5_vid_now STREQUAL _ps5_vid_before)
+            file(WRITE "${sdl3_SOURCE_DIR}/src/video/ps5/SDL_ps5video.c" "${_ps5_vid_now}")
+        endif()
+    endif()
+
     if(HAMOOPI_PS5 AND EXISTS "${sdl3_SOURCE_DIR}/src/video/SDL_blit.c")
         file(READ "${sdl3_SOURCE_DIR}/src/video/SDL_blit.c" _ps5_blit_src)
         string(FIND "${_ps5_blit_src}" "hamoopi: blit missing" _ps5_blit_patched)
