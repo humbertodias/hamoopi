@@ -575,6 +575,24 @@ static void platform_key_or(int allegro_key, int pressed) {
     }
 }
 
+/* Hold the touchpad, then press another button, to reach the keyboard
+ * debug keys. Fight directions and buttons stay up for that pad so the
+ * chord does not walk, attack, or leave the match. */
+static void platform_apply_debug_chord(SDL_Gamepad *pad) {
+    platform_key_or(PKEY_F1, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+    platform_key_or(PKEY_F2, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    platform_key_or(PKEY_F3, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST));
+    platform_key_or(PKEY_F4, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH));
+    platform_key_or(PKEY_F5, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH));
+    platform_key_or(PKEY_F6, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST));
+    platform_key_or(PKEY_F7, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F8, SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PLATFORM_STICK_DEADZONE);
+    platform_key_or(PKEY_F9, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    platform_key_or(PKEY_F10, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK));
+    platform_key_or(PKEY_F11, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+    platform_key_or(PKEY_F12, SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT));
+}
+
 static void platform_apply_gamepad_to_keys(void) {
     if (!g_pad_binds_set) {
         return;
@@ -628,6 +646,12 @@ static void platform_apply_gamepad_to_keys(void) {
             select = SDL_GetJoystickButton(joy, 6);
             start = SDL_GetJoystickButton(joy, 7);
         } else {
+            continue;
+        }
+
+        if (p == 0 && pad && SDL_GamepadConnected(pad) &&
+            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD)) {
+            platform_apply_debug_chord(pad);
             continue;
         }
 

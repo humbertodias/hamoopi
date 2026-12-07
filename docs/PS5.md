@@ -41,6 +41,27 @@ You need a PS5 environment that already scans `/data/homebrew` for title folders
 
 4. Let the scanner register the folder, then start HAMOOPI from the home screen. `eboot.bin` is the signed native title, and `sce_module/libc.prx` is the clean-room companion it loads. Connect a DualSense. The game opens the desktop menus. `eboot.elf` remains the payload build for the Homebrew Loader.
 
+## Debug shortcuts
+
+The fight reads the same debug keys as the desktop build. On this package the keyboard driver is not available, so the first controller sends those keys while its touchpad is held. A button pressed with the touchpad does not also move, attack, pause, or leave the match. The touchpad by itself does nothing. Toggles register once per press. Energy and FPS changes repeat while the button stays down. The shortcuts are read once the match has been on screen for 15 frames.
+
+| Hold the touchpad and press | Desktop key | Effect |
+|---|---|---|
+| R1 | F2 | Show or hide hitboxes and hurtboxes |
+| L1 | F1 | Show or hide the debug overlay |
+| Square | F3 | Show or hide the input display |
+| Triangle | F4 | Show or hide frame data |
+| Cross | F5 | Lower P1 energy |
+| Circle | F6 | Raise P1 energy |
+| L2 | F7 | Lower P2 energy |
+| R2 | F8 | Raise P2 energy |
+| L3 | F9 | Set the frame rate to 1 |
+| R3 | F10 | Lower the frame rate by 1, down to 1 |
+| D-pad left | F11 | Raise the frame rate by 1, up to 60 |
+| D-pad right | F12 | Set the frame rate to 60 |
+
+Create still leaves the match, and Options still pauses, when the touchpad is not held.
+
 The game looks beside `eboot.bin` for assets and falls back to `/data/homebrew/PPSA80211/` when the launcher supplies a different base directory. The game needs write access to save changes to `SETUP.lua` from the options menu.
 
 ### Startup checks
