@@ -10,6 +10,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include "config/lua_config.h"
 
 
@@ -858,11 +861,110 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color) {
     }
 }
 
+/* Allegro draw_sprite copies every pixel that is not the color key. SDL's blit
+   also blends the PNG alpha, which is a full-frame read-modify-write. */
+static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int w, int h, int dx, int dy) {
+    Uint32 key = 0;
+    int has_key;
+    int y;
+
+    if (!src || !dst || !src->pixels || !dst->pixels || src->format != SDL_PIXELFORMAT_ARGB8888 ||
+        dst->format != SDL_PIXELFORMAT_ARGB8888) {
+        return 0;
+    }
+    if (w <= 0 || h <= 0 || sx < 0 || sy < 0 || sx >= src->w || sy >= src->h) {
+        return 1;
+    }
+    if (sx + w > src->w) {
+        w = src->w - sx;
+    }
+    if (sy + h > src->h) {
+        h = src->h - sy;
+    }
+    if (dx < 0) {
+        sx -= dx;
+        w += dx;
+        dx = 0;
+    }
+    if (dy < 0) {
+        sy -= dy;
+        h += dy;
+        dy = 0;
+    }
+    if (w <= 0 || h <= 0 || sx < 0 || sy < 0 || dx >= dst->w || dy >= dst->h) {
+        return 1;
+    }
+    if (dx + w > dst->w) {
+        w = dst->w - dx;
+    }
+    if (dy + h > dst->h) {
+        h = dst->h - dy;
+    }
+    if (w <= 0 || h <= 0 || sx + w > src->w || sy + h > src->h) {
+        return 1;
+    }
+
+    has_key = SDL_GetSurfaceColorKey(src, &key) ? 1 : 0;
+    key &= 0x00FFFFFFu;
+    if (SDL_MUSTLOCK(src)) {
+        SDL_LockSurface(src);
+    }
+    if (SDL_MUSTLOCK(dst)) {
+        SDL_LockSurface(dst);
+    }
+#if defined(__SSE2__)
+    const __m128i rgbmask = _mm_set1_epi32(0x00FFFFFF);
+    const __m128i keyv = _mm_set1_epi32((int)key);
+#endif
+    for (y = 0; y < h; y++) {
+        const Uint32 *srow =
+            (const Uint32 *)((const Uint8 *)src->pixels + (size_t)(sy + y) * (size_t)src->pitch) + sx;
+        Uint32 *drow = (Uint32 *)((Uint8 *)dst->pixels + (size_t)(dy + y) * (size_t)dst->pitch) + dx;
+        int x = 0;
+
+        if (!has_key) {
+            memcpy(drow, srow, (size_t)w * sizeof(Uint32));
+            continue;
+        }
+#if defined(__SSE2__)
+        for (; x + 4 <= w; x += 4) {
+            __m128i px = _mm_loadu_si128((const __m128i *)(srow + x));
+            __m128i transparent = _mm_cmpeq_epi32(_mm_and_si128(px, rgbmask), keyv);
+            __m128i old = _mm_loadu_si128((const __m128i *)(drow + x));
+            __m128i merged = _mm_or_si128(_mm_andnot_si128(transparent, px), _mm_and_si128(old, transparent));
+            _mm_storeu_si128((__m128i *)(drow + x), merged);
+        }
+#endif
+        for (; x < w; x++) {
+            Uint32 pixel = srow[x];
+            if ((pixel & 0x00FFFFFFu) != key) {
+                drow[x] = pixel;
+            }
+        }
+    }
+    if (SDL_MUSTLOCK(dst)) {
+        SDL_UnlockSurface(dst);
+    }
+    if (SDL_MUSTLOCK(src)) {
+        SDL_UnlockSurface(src);
+    }
+    return 1;
+}
+
+static void blit_sprite_rect(SDL_Surface *src, SDL_Surface *dst, int w, int h, int x, int y) {
+    /* Wider than a fight frame: full-screen menus and the select portraits.
+       SDL's alpha blend of those misses vblank. Narrower sprites keep the blend. */
+    if (w >= 256 && blit_argb_key(src, dst, 0, 0, w, h, x, y)) {
+        return;
+    }
+    SDL_Rect src_rect = {0, 0, w, h};
+    SDL_Rect dest_rect = {x, y, w, h};
+    SDL_BlitSurface(src, &src_rect, dst, &dest_rect);
+}
+
 void platform_draw_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
     if (dest && dest->surface && src && src->surface && src->w > 0 && src->h > 0) {
-        SDL_Rect src_rect = { 0, 0, src->w, src->h };
-        SDL_Rect dest_rect = { x, y, src->w, src->h };
-        SDL_BlitSurface((SDL_Surface*)src->surface, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+        blit_sprite_rect((SDL_Surface *)src->surface, (SDL_Surface *)dest->surface, src->w, src->h, x, y);
     }
 }
 
@@ -1091,9 +1193,7 @@ void platform_draw_sprite_h_flip(PlatformBitmap *dest, PlatformBitmap *src, int 
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_draw_sprite_v_flip(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
@@ -1124,9 +1224,7 @@ void platform_draw_sprite_v_flip(PlatformBitmap *dest, PlatformBitmap *src, int 
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_draw_sprite_vh_flip(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
@@ -1158,9 +1256,7 @@ void platform_draw_sprite_vh_flip(PlatformBitmap *dest, PlatformBitmap *src, int
 
     copy_colorkey(src_surf, flipped);
 
-    SDL_Rect src_rect = { 0, 0, w, h };
-    SDL_Rect dest_rect = { x, y, w, h };
-    SDL_BlitSurface(flipped, &src_rect, (SDL_Surface*)dest->surface, &dest_rect);
+    blit_sprite_rect(flipped, (SDL_Surface *)dest->surface, w, h, x, y);
 }
 
 void platform_silhouette_nontransparent(PlatformBitmap *bitmap, PlatformColor transparent, PlatformColor fill) {

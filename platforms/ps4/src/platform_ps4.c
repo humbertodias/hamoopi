@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_mixer/SDL_mixer.h>
 
+#include <emmintrin.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -26,7 +27,8 @@
 
 #define PS4_FB_WIDTH 1920
 #define PS4_FB_HEIGHT 1080
-#define PS4_FB_COUNT 2
+#define PS4_FB_COUNT 3
+#define PS4_EXPAND_THREADS 4
 #define PS4_FB_ALIGN (64 * 1024)
 #define PS4_SRC_W 640
 #define PS4_SRC_H 480
@@ -54,7 +56,7 @@ typedef struct Ps4Video {
     size_t frame_size;
     size_t mapped_size;
     OrbisKernelEqueue flip_queue;
-    uint32_t *staging;
+    int flip_pending;
 } Ps4Video;
 
 static Ps4Video ps4_video = {.handle = -1};
@@ -257,12 +259,6 @@ static int ps4_video_init(void) {
     ps4_video.handle = -1;
     ps4_video.frame_size = (size_t)PS4_FB_WIDTH * PS4_FB_HEIGHT * sizeof(uint32_t);
     ps4_video.mapped_size = ps4_align_up(ps4_video.frame_size, PS4_FB_ALIGN) * PS4_FB_COUNT;
-    ps4_video.staging = (uint32_t *)malloc(ps4_video.frame_size);
-    if (!ps4_video.staging) {
-        ps4_log("video staging alloc failed");
-        return 0;
-    }
-    memset(ps4_video.staging, 0, ps4_video.frame_size);
 
     ps4_video.handle = sceVideoOutOpen(0, ORBIS_VIDEO_OUT_BUS_MAIN, 0, NULL);
     if (ps4_video.handle < 0) {
@@ -298,7 +294,9 @@ static int ps4_video_init(void) {
                                    PS4_FB_HEIGHT, PS4_FB_WIDTH);
     rc = sceVideoOutRegisterBuffers(ps4_video.handle, 0, ps4_video.buffers, PS4_FB_COUNT, &attr);
     if (rc < 0) {
-        ps4_log("sceVideoOutRegisterBuffers failed");
+        char line[64];
+        snprintf(line, sizeof(line), "sceVideoOutRegisterBuffers=%d", rc);
+        ps4_log(line);
         return 0;
     }
     rc = sceKernelCreateEqueue(&ps4_video.flip_queue, "hamoopi-video");
@@ -317,27 +315,218 @@ static int ps4_video_init(void) {
     return 1;
 }
 
-/* ARGB8888 to A8B8G8R8, then 2x into a 1280x960 picture centered in 1080p.
-   The expand stays in cached memory. The scanout buffer is write-combined. */
-static void ps4_expand_2x(const uint32_t *src, int src_stride) {
+/* Build each doubled row in cache, then stream it as whole 64-byte lines.
+   Jumping between the two destination rows flushes the write-combine buffer. */
+static void ps4_stream_row(uint32_t *dst, const uint32_t *src) {
+    int x;
+
+    for (x = 0; x < PS4_VIEW_W; x += 16) {
+        __m128i a = _mm_load_si128((const __m128i *)(src + x));
+        __m128i b = _mm_load_si128((const __m128i *)(src + x + 4));
+        __m128i c = _mm_load_si128((const __m128i *)(src + x + 8));
+        __m128i d = _mm_load_si128((const __m128i *)(src + x + 12));
+        _mm_stream_si128((__m128i *)(dst + x), a);
+        _mm_stream_si128((__m128i *)(dst + x + 4), b);
+        _mm_stream_si128((__m128i *)(dst + x + 8), c);
+        _mm_stream_si128((__m128i *)(dst + x + 12), d);
+    }
+}
+
+static void ps4_expand_rows(const uint32_t *src, int src_stride, uint32_t *dst_base, int y0, int y1,
+                            uint32_t *row) {
+    const __m128i ag_mask = _mm_set1_epi32(0xFF00FF00);
+    const __m128i r_mask = _mm_set1_epi32(0x00FF0000);
+    const __m128i b_mask = _mm_set1_epi32(0x000000FF);
+    const __m128i a_fill = _mm_set1_epi32((int)0xFF000000);
     int y;
 
-    for (y = 0; y < PS4_SRC_H; y++) {
-        const uint32_t *row = src + (size_t)y * (size_t)src_stride;
-        uint32_t *out0 = ps4_video.staging +
-                         (size_t)(PS4_VIEW_Y + y * 2) * PS4_FB_WIDTH + PS4_VIEW_X;
+    for (y = y0; y < y1; y++) {
+        const uint32_t *in = src + (size_t)y * (size_t)src_stride;
+        uint32_t *out0 = dst_base + (size_t)(PS4_VIEW_Y + y * 2) * PS4_FB_WIDTH + PS4_VIEW_X;
         uint32_t *out1 = out0 + PS4_FB_WIDTH;
         int x;
 
-        for (x = 0; x < PS4_SRC_W; x++) {
-            uint32_t pixel = row[x];
-            uint32_t swapped = (pixel & 0xff00ff00u) | ((pixel & 0x00ff0000u) >> 16) |
-                               ((pixel & 0x000000ffu) << 16) | 0xff000000u;
-            out0[x * 2] = swapped;
-            out0[x * 2 + 1] = swapped;
-            out1[x * 2] = swapped;
-            out1[x * 2 + 1] = swapped;
+        for (x = 0; x < PS4_SRC_W; x += 4) {
+            __m128i px = _mm_loadu_si128((const __m128i *)(in + x));
+            __m128i ag = _mm_and_si128(px, ag_mask);
+            __m128i red = _mm_srli_epi32(_mm_and_si128(px, r_mask), 16);
+            __m128i blue = _mm_slli_epi32(_mm_and_si128(px, b_mask), 16);
+            __m128i swapped = _mm_or_si128(_mm_or_si128(ag, red), blue);
+            swapped = _mm_or_si128(swapped, a_fill);
+            _mm_store_si128((__m128i *)(row + x * 2), _mm_unpacklo_epi32(swapped, swapped));
+            _mm_store_si128((__m128i *)(row + x * 2 + 4), _mm_unpackhi_epi32(swapped, swapped));
         }
+        ps4_stream_row(out0, row);
+        ps4_stream_row(out1, row);
+    }
+    _mm_sfence();
+}
+
+static uint32_t *ps4_alloc_aligned(size_t bytes) {
+    unsigned char *raw = (unsigned char *)malloc(bytes + 64);
+    uintptr_t addr;
+
+    if (!raw) {
+        return NULL;
+    }
+    addr = ((uintptr_t)raw + 63u) & ~(uintptr_t)63u;
+    return (uint32_t *)addr;
+}
+
+typedef struct Ps4ExpandPool {
+    pthread_t threads[PS4_EXPAND_THREADS];
+    pthread_mutex_t mu;
+    pthread_cond_t wake;
+    pthread_cond_t finished;
+    uint32_t *stage;
+    uint32_t *rows[PS4_EXPAND_THREADS];
+    const uint32_t *src;
+    uint32_t *dst;
+    int stride;
+    int epoch;
+    int done[PS4_EXPAND_THREADS];
+    int stop;
+    int ready;
+    int async;
+} Ps4ExpandPool;
+
+static Ps4ExpandPool ps4_pool;
+static int ps4_frame_ready;
+static int ps4_frame_buffer;
+
+static int ps4_expand_complete_locked(int epoch) {
+    int i;
+
+    for (i = 0; i < PS4_EXPAND_THREADS; i++) {
+        if (ps4_pool.done[i] != epoch) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void *ps4_expand_worker(void *arg) {
+    const int index = (int)(intptr_t)arg;
+    const int rows = PS4_SRC_H / PS4_EXPAND_THREADS;
+    int seen = 0;
+
+    for (;;) {
+        const uint32_t *src;
+        uint32_t *dst;
+        int stride;
+        int epoch;
+
+        pthread_mutex_lock(&ps4_pool.mu);
+        while (ps4_pool.epoch == seen && !ps4_pool.stop) {
+            pthread_cond_wait(&ps4_pool.wake, &ps4_pool.mu);
+        }
+        if (ps4_pool.stop) {
+            pthread_mutex_unlock(&ps4_pool.mu);
+            return NULL;
+        }
+        seen = ps4_pool.epoch;
+        src = ps4_pool.src;
+        stride = ps4_pool.stride;
+        dst = ps4_pool.dst;
+        epoch = seen;
+        pthread_mutex_unlock(&ps4_pool.mu);
+
+        ps4_expand_rows(src, stride, dst, index * rows, (index + 1) * rows, ps4_pool.rows[index]);
+
+        pthread_mutex_lock(&ps4_pool.mu);
+        ps4_pool.done[index] = epoch;
+        if (ps4_expand_complete_locked(epoch)) {
+            pthread_cond_signal(&ps4_pool.finished);
+        }
+        pthread_mutex_unlock(&ps4_pool.mu);
+    }
+}
+
+static int ps4_expand_init(void) {
+    int i;
+
+    if (ps4_pool.ready) {
+        return 1;
+    }
+    if (!ps4_pool.stage) {
+        ps4_pool.stage = ps4_alloc_aligned((size_t)PS4_SRC_W * PS4_SRC_H * sizeof(uint32_t));
+    }
+    if (!ps4_pool.stage) {
+        ps4_log("expand staging alloc failed");
+        return 0;
+    }
+    for (i = 0; i < PS4_EXPAND_THREADS; i++) {
+        if (!ps4_pool.rows[i]) {
+            ps4_pool.rows[i] = ps4_alloc_aligned((size_t)PS4_VIEW_W * sizeof(uint32_t));
+        }
+        if (!ps4_pool.rows[i]) {
+            ps4_log("expand row alloc failed");
+            return 0;
+        }
+    }
+    pthread_mutex_init(&ps4_pool.mu, NULL);
+    pthread_cond_init(&ps4_pool.wake, NULL);
+    pthread_cond_init(&ps4_pool.finished, NULL);
+    ps4_pool.ready = 1;
+    for (i = 0; i < PS4_EXPAND_THREADS; i++) {
+        if (pthread_create(&ps4_pool.threads[i], NULL, ps4_expand_worker, (void *)(intptr_t)i) != 0) {
+            int joined;
+            ps4_pool.stop = 1;
+            pthread_cond_broadcast(&ps4_pool.wake);
+            for (joined = 0; joined < i; joined++) {
+                pthread_join(ps4_pool.threads[joined], NULL);
+            }
+            ps4_log("expand threads failed");
+            return 1;
+        }
+    }
+    ps4_pool.async = 1;
+    ps4_log("expand threads ready");
+    return 1;
+}
+
+static void ps4_expand_wait(void) {
+    if (!ps4_pool.async) {
+        return;
+    }
+    pthread_mutex_lock(&ps4_pool.mu);
+    while (!ps4_expand_complete_locked(ps4_pool.epoch)) {
+        pthread_cond_wait(&ps4_pool.finished, &ps4_pool.mu);
+    }
+    pthread_mutex_unlock(&ps4_pool.mu);
+}
+
+static void ps4_expand_kick(const uint32_t *src, int stride, uint32_t *dst) {
+    pthread_mutex_lock(&ps4_pool.mu);
+    ps4_pool.src = src;
+    ps4_pool.stride = stride;
+    ps4_pool.dst = dst;
+    ps4_pool.epoch++;
+    pthread_cond_broadcast(&ps4_pool.wake);
+    pthread_mutex_unlock(&ps4_pool.mu);
+}
+
+static void ps4_snapshot(const uint32_t *src, int src_stride) {
+    int y;
+
+    for (y = 0; y < PS4_SRC_H; y++) {
+        memcpy(ps4_pool.stage + (size_t)y * PS4_SRC_W, src + (size_t)y * (size_t)src_stride,
+               (size_t)PS4_SRC_W * sizeof(uint32_t));
+    }
+}
+
+static void ps4_wait_flip(void) {
+    OrbisKernelEvent event;
+    int out = 0;
+    int rc;
+
+    if (!ps4_video.flip_pending) {
+        return;
+    }
+    rc = sceKernelWaitEqueue(ps4_video.flip_queue, &event, 1, &out, NULL);
+    ps4_video.flip_pending = 0;
+    if (rc != 0) {
+        ps4_log("sceKernelWaitEqueue failed");
     }
 }
 
@@ -677,32 +866,57 @@ int platform_host_direct_present(void) {
     return 1;
 }
 
-int platform_host_present_frame(const void *pixels, int pitch, int width, int height) {
-    OrbisKernelEvent event;
-    int out = 0;
-    int rc;
-
-    if (!pixels || width < PS4_SRC_W || height < PS4_SRC_H || pitch < PS4_SRC_W * 4) {
-        return 0;
-    }
-    if (!ps4_video_init()) {
-        return 0;
-    }
-
-    ps4_expand_2x((const uint32_t *)pixels, pitch / 4);
-    memcpy(ps4_video.buffers[ps4_video.current], ps4_video.staging, ps4_video.frame_size);
-    rc = sceVideoOutSubmitFlip(ps4_video.handle, ps4_video.current, ORBIS_VIDEO_OUT_FLIP_VSYNC,
-                               (int64_t)++ps4_video.flip_arg);
+static int ps4_submit(int buffer) {
+    int rc = sceVideoOutSubmitFlip(ps4_video.handle, buffer, ORBIS_VIDEO_OUT_FLIP_VSYNC,
+                                   (int64_t)++ps4_video.flip_arg);
     if (rc != 0) {
         ps4_log("sceVideoOutSubmitFlip failed");
         return 0;
     }
-    rc = sceKernelWaitEqueue(ps4_video.flip_queue, &event, 1, &out, NULL);
-    if (rc != 0) {
-        ps4_log("sceKernelWaitEqueue failed");
+    ps4_video.flip_pending = 1;
+    return 1;
+}
+
+int platform_host_present_frame(const void *pixels, int pitch, int width, int height) {
+    const uint32_t *src;
+
+    if (!pixels || width < PS4_SRC_W || height < PS4_SRC_H || pitch < PS4_SRC_W * 4) {
         return 0;
     }
+    if (!ps4_video_init() || !ps4_expand_init()) {
+        return 0;
+    }
+    src = (const uint32_t *)pixels;
+
+    /* Submit the copy finished during the game update, then start the next
+       one so that work overlaps the following update. */
+    if (ps4_frame_ready) {
+        if (ps4_pool.async) {
+            ps4_expand_wait();
+        }
+        ps4_wait_flip();
+        if (!ps4_submit(ps4_frame_buffer)) {
+            return 0;
+        }
+        ps4_frame_ready = 0;
+    }
+
+    if (!ps4_pool.async) {
+        ps4_wait_flip();
+        ps4_expand_rows(src, pitch / 4, (uint32_t *)ps4_video.buffers[ps4_video.current], 0,
+                        PS4_SRC_H, ps4_pool.rows[0]);
+        if (!ps4_submit(ps4_video.current)) {
+            return 0;
+        }
+        ps4_video.current = (ps4_video.current + 1) % PS4_FB_COUNT;
+        return 1;
+    }
+
+    ps4_snapshot(src, pitch / 4);
+    ps4_frame_buffer = ps4_video.current;
+    ps4_expand_kick(ps4_pool.stage, PS4_SRC_W, (uint32_t *)ps4_video.buffers[ps4_frame_buffer]);
     ps4_video.current = (ps4_video.current + 1) % PS4_FB_COUNT;
+    ps4_frame_ready = 1;
     return 1;
 }
 

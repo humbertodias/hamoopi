@@ -1,6 +1,6 @@
 # PlayStation 4 build
 
-The PS4 build uses the desktop game and SDL3 backend, including the Lua catalog, menus, assets and settings. It cross-compiles with [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/tag/v0.5.4) and packages a homebrew PKG. SDL draws the 640×480 software frame. VideoOut scans that frame out at 2× (1280×960), centered in the 1920×1080 picture. SDL_mixer fills the buffers and sceAudioOut plays them. Upstream SDL3 has no Orbis audio driver.
+The PS4 build uses the desktop game and SDL3 backend, including the Lua catalog, menus, assets and settings. It cross-compiles with [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/tag/v0.5.4) and packages a homebrew PKG. SDL draws the 640×480 software frame. VideoOut scans that frame out at 2× (1280×960), centered in the 1920×1080 picture, on four threads that overlap the next update. Sprites at least 256 pixels wide are copied with the color key. Narrower sprites, including the fight frames, stay on SDL. SDL_mixer fills the buffers and sceAudioOut plays them. Upstream SDL3 has no Orbis audio driver.
 
 ## Build
 
