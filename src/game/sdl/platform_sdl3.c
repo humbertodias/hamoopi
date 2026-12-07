@@ -1,6 +1,7 @@
 // platform_sdl3.c - SDL3 implementation of platform abstraction layer
 
 #include "platform.h"
+#include "build_version.h"
 #include "platform_host.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -490,7 +491,7 @@ int platform_set_gfx_mode(int mode, int width, int height, int v_width, int v_he
     g_back_w = (v_width > 0) ? v_width : 640;
     g_back_h = (v_height > 0) ? v_height : 480;
 
-    g_window = SDL_CreateWindow("HAMOOPI", width, height, flags);
+    g_window = SDL_CreateWindow(HAMOOPI_BUILD_TITLE, width, height, flags);
 
     if (!g_window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
@@ -897,8 +898,8 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color) {
     }
 }
 
-/* Allegro draw_sprite copies every pixel that is not the color key. SDL's blit
-   also blends the PNG alpha, which is a full-frame read-modify-write. */
+/* Skip the color key and fully transparent PNG pixels. SDL's blit also blends
+   partial alpha, which is a full-frame read-modify-write. */
 static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int w, int h, int dx, int dy) {
     Uint32 key = 0;
     int has_key;
@@ -951,6 +952,8 @@ static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int
 #if defined(__SSE2__)
     const __m128i rgbmask = _mm_set1_epi32(0x00FFFFFF);
     const __m128i keyv = _mm_set1_epi32((int)key);
+    const __m128i alphamask = _mm_set1_epi32((int)0xFF000000u);
+    const __m128i zero = _mm_setzero_si128();
 #endif
     for (y = 0; y < h; y++) {
         const Uint32 *srow =
@@ -965,7 +968,9 @@ static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int
 #if defined(__SSE2__)
         for (; x + 4 <= w; x += 4) {
             __m128i px = _mm_loadu_si128((const __m128i *)(srow + x));
-            __m128i transparent = _mm_cmpeq_epi32(_mm_and_si128(px, rgbmask), keyv);
+            __m128i keyed = _mm_cmpeq_epi32(_mm_and_si128(px, rgbmask), keyv);
+            __m128i no_alpha = _mm_cmpeq_epi32(_mm_and_si128(px, alphamask), zero);
+            __m128i transparent = _mm_or_si128(keyed, no_alpha);
             __m128i old = _mm_loadu_si128((const __m128i *)(drow + x));
             __m128i merged = _mm_or_si128(_mm_andnot_si128(transparent, px), _mm_and_si128(old, transparent));
             _mm_storeu_si128((__m128i *)(drow + x), merged);
@@ -973,7 +978,7 @@ static int blit_argb_key(SDL_Surface *src, SDL_Surface *dst, int sx, int sy, int
 #endif
         for (; x < w; x++) {
             Uint32 pixel = srow[x];
-            if ((pixel & 0x00FFFFFFu) != key) {
+            if ((pixel & 0xFF000000u) != 0 && (pixel & 0x00FFFFFFu) != key) {
                 drow[x] = pixel;
             }
         }

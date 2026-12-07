@@ -13,8 +13,8 @@ macro(hamoopi_wasm_link)
                 -sINITIAL_MEMORY=134217728
                 "--preload-file=${CMAKE_SOURCE_DIR}/data@/data"
                 "--preload-file=${CMAKE_SOURCE_DIR}/SETUP.lua@/SETUP.lua"
-                "--shell-file=${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html"
+                "--shell-file=${HAMOOPI_VERSION_DIR}/shell.html"
         )
         set_property(TARGET HAMOOPI APPEND PROPERTY LINK_DEPENDS
-                "${CMAKE_SOURCE_DIR}/platforms/wasm/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
+                "${HAMOOPI_VERSION_DIR}/shell.html" ${HAMOOPI_LUA_PACKAGE_DEPS})
 endmacro()

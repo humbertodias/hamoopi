@@ -255,6 +255,22 @@ endif()
 
 # --- Executável ---
 add_executable(HAMOOPI src/game/main.c)
+set(HAMOOPI_VERSION_DIR "${CMAKE_CURRENT_BINARY_DIR}/version")
+set(HAMOOPI_VERSION_FILES "${HAMOOPI_VERSION_DIR}/build_version.h")
+if(EMSCRIPTEN)
+    list(APPEND HAMOOPI_VERSION_FILES "${HAMOOPI_VERSION_DIR}/shell.html")
+endif()
+add_custom_target(hamoopi_build_version
+    COMMAND "${CMAKE_COMMAND}"
+        "-DHAMOOPI_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DHAMOOPI_VERSION_DIR=${HAMOOPI_VERSION_DIR}"
+        "-DHAMOOPI_WEB_BUILD=${EMSCRIPTEN}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildVersion.cmake"
+    BYPRODUCTS ${HAMOOPI_VERSION_FILES}
+    VERBATIM
+)
+add_dependencies(HAMOOPI_LIB hamoopi_build_version)
+target_include_directories(HAMOOPI_LIB PRIVATE "${HAMOOPI_VERSION_DIR}")
 
 if(NOT NINTENDO_SWITCH AND NOT HAMOOPI_PS5 AND NOT HAMOOPI_PS4)
     enable_testing()

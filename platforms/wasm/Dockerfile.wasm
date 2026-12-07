@@ -11,6 +11,7 @@ FROM emscripten/emsdk:latest
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends git cmake make && \
+    git config --system --add safe.directory /src && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
