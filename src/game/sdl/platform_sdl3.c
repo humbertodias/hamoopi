@@ -72,6 +72,7 @@ typedef struct GpuSpriteSlot {
 static GpuSpriteSlot g_sprite_slots[PLATFORM_GPU_SPRITE_SLOTS];
 
 static void release_stage_gpu_textures(void);
+static const char *resolve_asset_path(const char *path, char *out, size_t out_sz);
 
 // Drawing state
 static int g_drawing_mode = PDRAW_MODE_SOLID;
@@ -116,6 +117,10 @@ static int ensure_mixer(void) {
     if (g_mixer) {
         return 1;
     }
+    char timidity_cfg[1024];
+    const char *cfg = resolve_asset_path("data/sounds/freepats/timidity.cfg",
+                                        timidity_cfg, sizeof(timidity_cfg));
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "TIMIDITY_CFG", cfg, false);
     if (!MIX_Init()) {
         fprintf(stderr, "MIX_Init failed: %s\n", SDL_GetError());
         return 0;
@@ -343,25 +348,23 @@ int platform_init(void) {
     memset(g_joys, 0, sizeof(g_joys));
     open_connected_pads();
 
-    /* ---------- Init AUDIO (optional) ---------- */
-    int audio_enabled = 1;
-
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        fprintf(stderr, "SDL audio disabled: %s\n", SDL_GetError());
-        audio_enabled = 0;
-    }
-
-    if (audio_enabled && !ensure_mixer()) {
-        audio_enabled = 0;
-    }
-
-    /* Asset base path: host override (romfs:/) or executable directory. */
+    /* Resolve packaged assets before MIX_Init looks for TiMidity's patches. */
     if (!platform_host_resolve_base_path(g_base_path, sizeof(g_base_path))) {
         const char *base = SDL_GetBasePath();
         if (base) {
             strncpy(g_base_path, base, sizeof(g_base_path) - 1);
             g_base_path[sizeof(g_base_path) - 1] = '\0';
         }
+    }
+
+    /* ---------- Init AUDIO (optional) ---------- */
+    int audio_enabled = 1;
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "SDL audio disabled: %s\n", SDL_GetError());
+        audio_enabled = 0;
+    }
+    if (audio_enabled && !ensure_mixer()) {
+        audio_enabled = 0;
     }
 
     return audio_enabled;
@@ -1888,6 +1891,7 @@ PlatformMidi* platform_load_midi(const char *filename) {
     MIX_Audio *music = NULL;
 
     if (g_mixer) {
+        // TiMidity's streaming decoder cannot restart after reaching EOF.
         music = MIX_LoadAudio(g_mixer, path, true);
     }
 
@@ -1900,7 +1904,7 @@ PlatformMidi* platform_load_midi(const char *filename) {
         char *ext = strrchr(alt_filename, '.');
         if (ext && g_mixer) {
             strcpy(ext, ".ogg");
-            music = MIX_LoadAudio(g_mixer, alt_filename, true);
+            music = MIX_LoadAudio(g_mixer, alt_filename, false);
         }
     }
 
