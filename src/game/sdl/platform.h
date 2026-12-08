@@ -220,6 +220,7 @@ void platform_clear_to_color(PlatformBitmap *bitmap, PlatformColor color);
 
 // Draw sprite (bitmap) onto another bitmap at position
 void platform_draw_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y);
+void platform_draw_alpha_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y);
 
 // Stretch blit (scale bitmap from src to dest)
 void platform_stretch_blit(PlatformBitmap *src, PlatformBitmap *dest,

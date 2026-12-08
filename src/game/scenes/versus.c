@@ -98,7 +98,7 @@ void GameLoop_TelaDeVersus() {
             textprintf_centre_ex(vs_text, font_debug, 490, 48, makecol(255, 255, 255), -1, "P2 PERFECTS: %i", P[2].Perfects);
         }
         if (vs_text) {
-            draw_sprite(bufferx, vs_text, 0, 400);
+            platform_draw_alpha_sprite(bufferx, vs_text, 0, 400);
         }
     }
 }

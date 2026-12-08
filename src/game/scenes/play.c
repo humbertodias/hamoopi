@@ -681,7 +681,7 @@ static void gameplay_frame_world(void) {
      * GPU path keeps LayerHUDa as a transparent overlay (sparks + HUD). */
     if (Present_UseGpuStage) {
         gameplay_release_hud_alias();
-        blit(bufferx, LayerHUDa, 0, 0, 0, 0, cam_w, cam_h);
+        blit_opaque(bufferx, LayerHUDa, 0, 0, 0, 0, cam_w, cam_h);
     } else if (cam_w == LayerHUDa->w && cam_h == LayerHUDa->h) {
         gameplay_alias_hud();
     } else {
@@ -1141,7 +1141,7 @@ static void gameplay_frame_overlay(void) {
             textprintf_right_ex(hud_names, font_debug, 592, 5, makecol(255, 255, 255), -1, "%s", P[2].Name_Display);
         }
         if (hud_names) {
-            draw_sprite(LayerHUDa, hud_names, 0, 20);
+            platform_draw_alpha_sprite(LayerHUDa, hud_names, 0, 20);
         }
     }
 

@@ -724,7 +724,7 @@ void GameLoop_SelectCharMode()
     }
 
     if (sel_text) {
-        draw_sprite(bufferx, sel_text, 0, 0);
+        platform_draw_alpha_sprite(bufferx, sel_text, 0, 0);
     }
 
 }

@@ -1640,59 +1640,71 @@ void platform_destroy_font(PlatformFont *font) {
     }
 }
 
-/* Blended TTF glyphs mix with the destination. On a magenta color-key layer
- * the antialiased edge becomes pink and survives the key test. Stamp solid
- * glyph color over key pixels and blend only over pixels that are opaque. */
-static void blit_text_surface(SDL_Surface *text, SDL_Surface *dest, int x, int y) {
-    Uint32 key = 0;
-    if (!SDL_GetSurfaceColorKey(dest, &key) ||
-        text->format != SDL_PIXELFORMAT_ARGB8888 ||
+static Uint32 blend_argb_over(Uint32 src, Uint32 dst) {
+    const Uint32 src_alpha = src >> 24;
+    const Uint32 dst_alpha = dst >> 24;
+    if (src_alpha == 255 || dst_alpha == 0) {
+        return src;
+    }
+    const Uint32 src_weight = src_alpha * 255;
+    const Uint32 dst_weight = dst_alpha * (255 - src_alpha);
+    const Uint32 total = src_weight + dst_weight;
+    const Uint32 r = (((src >> 16) & 255) * src_weight + ((dst >> 16) & 255) * dst_weight + total / 2) / total;
+    const Uint32 g = (((src >> 8) & 255) * src_weight + ((dst >> 8) & 255) * dst_weight + total / 2) / total;
+    const Uint32 b = ((src & 255) * src_weight + (dst & 255) * dst_weight + total / 2) / total;
+    return ((total + 127) / 255 << 24) | (r << 16) | (g << 8) | b;
+}
+
+/* Color-key pixels contribute no color to antialiased edges. Keep straight
+ * alpha so cached text can later be composited over the actual background. */
+static void blit_alpha_surface(SDL_Surface *src, SDL_Surface *dest, int x, int y) {
+    Uint32 src_key = 0;
+    Uint32 dst_key = 0;
+    const bool has_src_key = SDL_GetSurfaceColorKey(src, &src_key);
+    const bool has_dst_key = SDL_GetSurfaceColorKey(dest, &dst_key);
+    if ((!has_src_key && !has_dst_key) ||
+        src->format != SDL_PIXELFORMAT_ARGB8888 ||
         dest->format != SDL_PIXELFORMAT_ARGB8888) {
-        SDL_Rect dest_rect = { x, y, text->w, text->h };
-        SDL_BlitSurface(text, NULL, dest, &dest_rect);
+        SDL_Rect dest_rect = { x, y, src->w, src->h };
+        SDL_BlitSurface(src, NULL, dest, &dest_rect);
         return;
     }
-    const Uint32 key_rgb = key & 0x00FFFFFFu;
+    src_key &= 0x00FFFFFFu;
+    dst_key &= 0x00FFFFFFu;
 
     const int x0 = x < 0 ? 0 : x;
     const int y0 = y < 0 ? 0 : y;
-    const int x1 = (x + text->w > dest->w) ? dest->w : x + text->w;
-    const int y1 = (y + text->h > dest->h) ? dest->h : y + text->h;
+    const int x1 = (x + src->w > dest->w) ? dest->w : x + src->w;
+    const int y1 = (y + src->h > dest->h) ? dest->h : y + src->h;
     if (x0 >= x1 || y0 >= y1) {
         return;
     }
 
-    SDL_LockSurface(text);
+    SDL_LockSurface(src);
     SDL_LockSurface(dest);
     for (int dy = y0; dy < y1; dy++) {
-        const Uint32 *srow = (const Uint32 *)((const Uint8 *)text->pixels + (dy - y) * text->pitch);
+        const Uint32 *srow = (const Uint32 *)((const Uint8 *)src->pixels + (dy - y) * src->pitch);
         Uint32 *drow = (Uint32 *)((Uint8 *)dest->pixels + dy * dest->pitch);
         for (int dx = x0; dx < x1; dx++) {
             const Uint32 sp = srow[dx - x];
-            const int sa = (int)((sp >> 24) & 0xFF);
-            if (sa < 16) {
+            if ((sp >> 24) == 0 || (has_src_key && (sp & 0x00FFFFFFu) == src_key)) {
                 continue;
             }
-            const Uint32 srgb = sp & 0x00FFFFFFu;
-            const Uint32 old = drow[dx];
-            if ((old & 0x00FFFFFFu) == key_rgb) {
-                if (sa >= 128) {
-                    drow[dx] = 0xFF000000u | srgb;
-                }
-            } else if (sa >= 250) {
-                drow[dx] = 0xFF000000u | srgb;
-            } else {
-                const int ia = 255 - sa;
-                const int r = (int)((srgb >> 16) & 0xFF) * sa + (int)((old >> 16) & 0xFF) * ia;
-                const int g = (int)((srgb >> 8) & 0xFF) * sa + (int)((old >> 8) & 0xFF) * ia;
-                const int b = (int)(srgb & 0xFF) * sa + (int)(old & 0xFF) * ia;
-                drow[dx] = 0xFF000000u | ((Uint32)(r / 255) << 16) |
-                           ((Uint32)(g / 255) << 8) | (Uint32)(b / 255);
+            Uint32 dp = drow[dx];
+            if (has_dst_key && (dp & 0x00FFFFFFu) == dst_key) {
+                dp = 0;
             }
+            drow[dx] = blend_argb_over(sp, dp);
         }
     }
     SDL_UnlockSurface(dest);
-    SDL_UnlockSurface(text);
+    SDL_UnlockSurface(src);
+}
+
+void platform_draw_alpha_sprite(PlatformBitmap *dest, PlatformBitmap *src, int x, int y) {
+    if (dest && dest->surface && src && src->surface) {
+        blit_alpha_surface(src->surface, dest->surface, x, y);
+    }
 }
 
 static int argb_max_alpha(SDL_Surface *text) {
@@ -1753,7 +1765,7 @@ void platform_textout_ex(PlatformBitmap *bitmap, PlatformFont *font,
             text_surface = TTF_RenderText_Solid((TTF_Font *)font->font, text, 0, fg);
         }
         if (text_surface) {
-            blit_text_surface(text_surface, (SDL_Surface *)bitmap->surface, x, y);
+            blit_alpha_surface(text_surface, (SDL_Surface *)bitmap->surface, x, y);
             SDL_DestroySurface(text_surface);
         }
     }
@@ -2421,10 +2433,11 @@ static int ensure_stage_bg_texture(PlatformBitmap *bg) {
     return 0;
 }
 
-static void upload_colorkey_rows(SDL_Texture *tex, SDL_Surface *surf, int w, int h) {
+static void upload_colorkey_rows(SDL_Texture *tex, SDL_Surface *surf, int w, int h, bool preserve_alpha) {
     void *tex_pixels = NULL;
     int tex_pitch = 0;
     const Uint32 magenta_rgb = 0x00FF00FF;
+    const Uint32 opaque_mask = preserve_alpha ? 0 : 0xFF000000u;
     if (!SDL_LockTexture(tex, NULL, &tex_pixels, &tex_pitch)) {
         return;
     }
@@ -2436,7 +2449,7 @@ static void upload_colorkey_rows(SDL_Texture *tex, SDL_Surface *surf, int w, int
         Uint32 *dst_row = (Uint32 *)((Uint8 *)tex_pixels + y * tex_pitch);
         for (int x = 0; x < w; x++) {
             const Uint32 p = src_row[x];
-            dst_row[x] = ((p & 0x00FFFFFF) == magenta_rgb) ? 0x00000000 : (p | 0xFF000000);
+            dst_row[x] = ((p & 0x00FFFFFF) == magenta_rgb) ? 0 : (p | opaque_mask);
         }
     }
     if (SDL_MUSTLOCK(surf)) {
@@ -2473,7 +2486,7 @@ static int upload_overlay_colorkey(PlatformBitmap *overlay) {
         g_overlay_tex_w = w;
         g_overlay_tex_h = h;
     }
-    upload_colorkey_rows(g_overlay_tex, surf, w, h);
+    upload_colorkey_rows(g_overlay_tex, surf, w, h, true);
     return 0;
 }
 
@@ -2512,7 +2525,7 @@ static int ensure_gpu_sprite_slot(const PlatformGpuSprite *spr) {
         SDL_SetTextureBlendMode(slot->tex, SDL_BLENDMODE_BLEND);
         SDL_SetTextureScaleMode(slot->tex, SDL_SCALEMODE_NEAREST);
     }
-    upload_colorkey_rows(slot->tex, surf, w, h);
+    upload_colorkey_rows(slot->tex, surf, w, h, false);
     slot->bmp = spr->bmp;
     slot->cache_key = spr->cache_key;
     slot->w = w;

@@ -46,7 +46,7 @@ void GameLoop_ModoMapa() {
             }
         }
         if (map_title) {
-            draw_sprite(bufferx, map_title, 0, 0);
+            platform_draw_alpha_sprite(bufferx, map_title, 0, 0);
         }
     }
     //miniaturas

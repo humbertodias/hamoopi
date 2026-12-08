@@ -123,7 +123,7 @@ void GameLoop_OptionsMode() {
     }
     if (opt_rebuild) {
     if (strcmp(IDIOMA, "US") == 0) {
-        draw_sprite(bufferx, flag_US, 422, 58);
+        platform_draw_alpha_sprite(bufferx, flag_US, 422, 58);
         textprintf_ex(bufferx, font_20, 192, 82 + (espacamento * 0), makecol(025, 025, 025), -1, "Language: %s",
                       IDIOMA);
         textprintf_ex(bufferx, font_20, 192, 82 + (espacamento * 1), makecol(025, 025, 025), -1, "Rounds: %i",
@@ -292,7 +292,7 @@ void GameLoop_OptionsMode() {
     }
 
     if (strcmp(IDIOMA, "BR") == 0) {
-        draw_sprite(bufferx, flag_BR, 422, 58);
+        platform_draw_alpha_sprite(bufferx, flag_BR, 422, 58);
         textprintf_ex(bufferx, font_20, 192, 82 + (espacamento * 0), makecol(025, 025, 025), -1, "Idioma: %s", IDIOMA);
         textprintf_ex(bufferx, font_20, 192, 82 + (espacamento * 1), makecol(025, 025, 025), -1, "Rounds: %i",
                       RoundTotal);
@@ -462,7 +462,7 @@ void GameLoop_OptionsMode() {
         bufferx = opt_screen;
     }
     if (opt_text) {
-        draw_sprite(opt_screen, opt_text, 0, 0);
+        platform_draw_alpha_sprite(opt_screen, opt_text, 0, 0);
     }
 
     //altera valores configuraveis
