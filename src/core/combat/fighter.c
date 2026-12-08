@@ -589,15 +589,18 @@ static void physics(Fighter *fighter) {
     }
 }
 
-/* play.c with zoom off: if the gap is past 250, add Hspeed * -1. */
-void fighter_limit_gap(Fighter *fighter, FightS16 other_x) {
-    FightS16 gap = (FightS16)(fighter->x - other_x);
-    if (gap < 0) {
-        gap = (FightS16)(-gap);
+static void limit_gap(Fighter *fighter, FightS16 previous_x, FightS16 other_x) {
+    int min_x = other_x - fighter->max_gap;
+    int max_x = other_x + fighter->max_gap;
+
+    /* Allow movement back into range when the fighter started outside it. */
+    if (previous_x < min_x) {
+        min_x = previous_x;
     }
-    if (gap > fighter->max_gap) {
-        move_x(fighter, -fighter->hspeed);
+    if (previous_x > max_x) {
+        max_x = previous_x;
     }
+    fighter->x = (FightS16)fight_stage_clamp_x(fighter->x, min_x, max_x);
 }
 
 /* special.lua sets the rising speeds on frames 2, 3 and 4. Pixels become tenths. */
@@ -930,7 +933,7 @@ void fighter_step_pair(Fighter *a, Fighter *b, FightU16 input_a, FightU16 input_
     FightS16 x2 = b->x;
     FightS16 mid = (FightS16)((x1 + x2) / 2);
     fighter_update(a, input_a, mid, x2, b->state, b->energy, round_over);
-    fighter_limit_gap(a, b->x);
+    limit_gap(a, x1, b->x);
     fighter_update(b, input_b, mid, x1, a->state, a->energy, round_over);
-    fighter_limit_gap(b, a->x);
+    limit_gap(b, x2, a->x);
 }

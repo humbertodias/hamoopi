@@ -77,8 +77,6 @@ FightU16 fighter_frame_duration(const Fighter *fighter, FightU16 frame);
 void fighter_adjust_gauges(Fighter *fighter, int energy, int special);
 void fighter_update(Fighter *fighter, FightU16 joy, FightS16 mid, FightS16 other_x, FightU16 other_state, FightS16 other_energy, int round_over);
 void fighter_step_pair(Fighter *a, Fighter *b, FightU16 input_a, FightU16 input_b, int round_over);
-/* Zoom is off. play.c cancels the step once the fighters are more than 250 apart. */
-void fighter_limit_gap(Fighter *fighter, FightS16 other_x);
 /* 0 is not an attack. 1, 2 and 3 are light, medium and strong. */
 FightU16 fighter_attack_tier(FightU16 state);
 void fighter_hurt(Fighter *fighter, FightU16 tier, FightU16 attacker_state);

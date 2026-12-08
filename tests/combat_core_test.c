@@ -96,6 +96,39 @@ static void test_configured_normal_hit(void) {
     assert(left.hitpause == 9 && right.hitpause == 9);
 }
 
+static void test_backward_jump_at_max_gap(void) {
+    /* Kung Fu Man's stage with zoom enabled. */
+    const FightArena arena = {620, 200, 15, 605, {240, 380}};
+    const int max_gap = 288;
+    Fighter left, right;
+    fighter_init_on_stage(&left, 0, &tpl_moveset, 166, 1, &arena, max_gap);
+    fighter_init_on_stage(&right, 1, &ryu_moveset, 454, -1, &arena, max_gap);
+
+    landings = 0;
+    ascent = 0;
+    fighter_step_pair(&left, &right, FIGHT_UP | FIGHT_LEFT, 0, 0);
+    for (int i = 0; i < 60; i++) {
+        fighter_step_pair(&left, &right, 0, 0, 0);
+    }
+
+    assert(ascent > 0 && landings == 1 && left.state == 100);
+    assert(right.x - left.x == max_gap);
+    fighter_step_pair(&left, &right, FIGHT_RIGHT, 0, 0);
+    assert(left.x == 168 && right.x == 454);
+}
+
+static void test_recover_from_excess_gap(void) {
+    Fighter left, right;
+    fighter_init(&left, 0, &tpl_moveset, 125, 1);
+    fighter_init(&right, 1, &tpl_moveset, 385, -1);
+
+    fighter_step_pair(&left, &right, FIGHT_LEFT, FIGHT_RIGHT, 0);
+    assert(left.x == 125 && right.x == 385);
+    fighter_step_pair(&left, &right, 0, 0, 0);
+    fighter_step_pair(&left, &right, FIGHT_RIGHT, FIGHT_LEFT, 0);
+    assert(left.x == 127 && right.x == 383);
+}
+
 int main(void) {
     Fighter left, right;
     int i;
@@ -126,6 +159,8 @@ int main(void) {
         fighter_step_pair(&left, &right, 0, 0, 0);
     }
     assert(left.y_tenth == FLOOR_Y * 10 && landings == 1);
+    test_backward_jump_at_max_gap();
+    test_recover_from_excess_gap();
     test_configured_normal_hit();
     test_configured_projectile();
     return 0;
