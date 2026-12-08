@@ -205,6 +205,7 @@ include(FetchContent)
         FetchContent_MakeAvailable(SDL3 SDL3_image SDL3_mixer SDL3_ttf)
     endif()
 
+include(cmake/SDL3Mixer.cmake)
 
 if(HAMOOPI_PS5)
     hamoopi_ps5_patch_sdl()

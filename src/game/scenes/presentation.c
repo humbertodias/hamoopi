@@ -26,6 +26,7 @@ void GameLoop_ApresentacaoMode() {
         }
         //if (P[1].key_START_pressed==1 && menu_op==1) { play_sample(confirm, 255, 128, 1000, 0); timermenus=0; FadeCtr=255; FadeIN=0; FadeOUT=1; menu_op=1; scene=SCENE_SELECT_CHAR; ModoHistoria=1; }
         if (P[1].key_START_pressed == 1 && menu_op == 2) {
+            stop_midi();
             play_sample(confirm, 255, 128, 1000, 0);
             timermenus = 0;
             FadeCtr = 255;
