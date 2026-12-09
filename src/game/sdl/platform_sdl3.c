@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "build_version.h"
 #include "platform_host.h"
+#include "platform_embedded.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_mixer/SDL_mixer.h>
@@ -37,7 +38,22 @@ static int g_back_h = 480;
  * asset/config paths without mutating the process working directory. */
 static char g_base_path[1024] = "";
 
-#define PLATFORM_MAX_PADS 2
+static PlatformVideoCallback g_video_callback;
+static bool g_embedded_mixer_initialized;
+static bool g_embedded_ttf_initialized;
+
+int platform_embed(const char *asset_root, PlatformVideoCallback video) {
+    int length = snprintf(g_base_path, sizeof(g_base_path), "%s/", asset_root);
+    /* Leave room for the relative asset path in the resolved filename. */
+    if (length < 0 || (size_t)length + 128 >= sizeof(g_base_path)) {
+        g_base_path[0] = '\0';
+        return 0;
+    }
+    g_video_callback = video;
+    return 1;
+}
+
+#define PLATFORM_MAX_PADS PLATFORM_PAD_COUNT
 #define PLATFORM_STICK_DEADZONE 16000
 
 typedef struct PlatformPadBinds {
@@ -125,21 +141,20 @@ static int ensure_mixer(void) {
         fprintf(stderr, "MIX_Init failed: %s\n", SDL_GetError());
         return 0;
     }
-    if (platform_host_open_mixer(&host_mixer)) {
-        g_mixer = host_mixer;
-        if (!g_mixer) {
-            fprintf(stderr, "host mixer failed: %s\n", SDL_GetError());
-            return 0;
-        }
-        return 1;
-    }
     SDL_zero(spec);
     spec.format = SDL_AUDIO_S16;
     spec.channels = 2;
-    spec.freq = 44100;
-    g_mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    spec.freq = PLATFORM_AUDIO_RATE;
+    if (g_video_callback) {
+        g_embedded_mixer_initialized = true;
+        g_mixer = MIX_CreateMixer(&spec);
+    } else if (platform_host_open_mixer(&host_mixer)) {
+        g_mixer = host_mixer;
+    } else {
+        g_mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    }
     if (!g_mixer) {
-        fprintf(stderr, "MIX_CreateMixerDevice failed: %s\n", SDL_GetError());
+        fprintf(stderr, "Could not create mixer: %s\n", SDL_GetError());
         return 0;
     }
     return 1;
@@ -323,6 +338,9 @@ static void open_connected_pads(void) {
 }
 
 int platform_init(void) {
+    if (g_video_callback) {
+        return ensure_mixer() ? 1 : -1;
+    }
     if (platform_host_pre_sdl_init() != 0) {
         return -1;
     }
@@ -416,7 +434,7 @@ static const char *resolve_asset_path(const char *path, char *out, size_t out_sz
         snprintf(out, out_sz, "%s", path);
         return out;
     }
-    if (file_exists_raw(path)) {
+    if (!g_video_callback && file_exists_raw(path)) {
         snprintf(out, out_sz, "%s", path);
         return out;
     }
@@ -458,6 +476,9 @@ void platform_set_color_depth(int depth) {
 }
 
 int platform_set_gfx_mode(int mode, int width, int height, int v_width, int v_height) {
+    if (g_video_callback) {
+        return 0;
+    }
     SDL_WindowFlags flags = 0;
 
     platform_host_adjust_gfx_mode(&mode, &width, &height);
@@ -728,7 +749,96 @@ static void platform_apply_gamepad_to_keys(void) {
     }
 }
 
+/* Same debug keys as the touchpad chord. The RetroPad has no touchpad, so
+ * player 1's Select is that hold. A chord button does not also play.
+ * Select alone does nothing until it is released without a chord. */
+static const int k_embedded_debug_key[PLATFORM_PAD_BUTTON_COUNT] = {
+    [PLATFORM_PAD_BT5] = PKEY_F1,
+    [PLATFORM_PAD_BT6] = PKEY_F2,
+    [PLATFORM_PAD_BT3] = PKEY_F3,
+    [PLATFORM_PAD_BT4] = PKEY_F4,
+    [PLATFORM_PAD_BT1] = PKEY_F5,
+    [PLATFORM_PAD_BT2] = PKEY_F6,
+    [PLATFORM_PAD_L2] = PKEY_F7,
+    [PLATFORM_PAD_R2] = PKEY_F8,
+    [PLATFORM_PAD_L3] = PKEY_F9,
+    [PLATFORM_PAD_R3] = PKEY_F10,
+    [PLATFORM_PAD_LEFT] = PKEY_F11,
+    [PLATFORM_PAD_RIGHT] = PKEY_F12
+};
+
+static int embedded_select_held;
+static int embedded_select_chord;
+
+static void embedded_debug_reset(void) {
+    embedded_select_held = 0;
+    embedded_select_chord = 0;
+}
+
+static int apply_embedded_debug_chord(uint16_t buttons) {
+    int any = 0;
+    for (int button = 0; button < PLATFORM_PAD_BUTTON_COUNT; button++) {
+        if (k_embedded_debug_key[button] && (buttons & (1u << button))) {
+            platform_key_or(k_embedded_debug_key[button], 1);
+            any = 1;
+        }
+    }
+    return any;
+}
+
+static void apply_embedded_function_keys(uint16_t function_keys) {
+    static const int ids[12] = {
+        PKEY_F1, PKEY_F2, PKEY_F3, PKEY_F4, PKEY_F5, PKEY_F6,
+        PKEY_F7, PKEY_F8, PKEY_F9, PKEY_F10, PKEY_F11, PKEY_F12
+    };
+    for (int key = 0; key < 12; key++) {
+        platform_key_or(ids[key], function_keys & (1u << key));
+    }
+}
+
+void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT], uint16_t function_keys) {
+    const int select = (buttons[0] & (1u << PLATFORM_PAD_SELECT)) != 0;
+    memset((void *)g_translated_key_state, 0, sizeof(g_translated_key_state));
+    if (select) {
+        if (apply_embedded_debug_chord(buttons[0])) {
+            embedded_select_chord = 1;
+        }
+    } else if (embedded_select_held && !embedded_select_chord) {
+        platform_key_or(g_pad_binds[0].select, 1);
+        platform_key_or(PKEY_ESC, 1);
+    }
+    if (!select) {
+        embedded_select_chord = 0;
+    }
+    embedded_select_held = select;
+
+    for (int player = 0; player < PLATFORM_PAD_COUNT; player++) {
+        if (player == 0 && select) {
+            continue;
+        }
+        const PlatformPadBinds *bind = &g_pad_binds[player];
+        const int keys[PLATFORM_PAD_BUTTON_COUNT] = {
+            [PLATFORM_PAD_UP] = bind->up, [PLATFORM_PAD_DOWN] = bind->down,
+            [PLATFORM_PAD_LEFT] = bind->left, [PLATFORM_PAD_RIGHT] = bind->right,
+            [PLATFORM_PAD_BT1] = bind->bt1, [PLATFORM_PAD_BT2] = bind->bt2,
+            [PLATFORM_PAD_BT3] = bind->bt3, [PLATFORM_PAD_BT4] = bind->bt4,
+            [PLATFORM_PAD_BT5] = bind->bt5, [PLATFORM_PAD_BT6] = bind->bt6,
+            [PLATFORM_PAD_SELECT] = bind->select, [PLATFORM_PAD_START] = bind->start
+        };
+        for (int button = 0; button < PLATFORM_PAD_BUTTON_COUNT; button++) {
+            platform_key_or(keys[button], buttons[player] & (1u << button));
+        }
+    }
+    if (!select) {
+        platform_key_or(PKEY_ENTER, buttons[0] & ((1u << PLATFORM_PAD_START) | (1u << PLATFORM_PAD_BT1)));
+    }
+    apply_embedded_function_keys(function_keys);
+}
+
 volatile char* platform_get_key_state(void) {
+    if (g_video_callback) {
+        return g_translated_key_state;
+    }
     // key[X] expands to this call. Refreshing the keyboard on every lookup
     // pumps the event queue hundreds of times per frame.
     static Uint64 s_key_stamp = UINT64_MAX;
@@ -1826,12 +1936,17 @@ void platform_textprintf_centre_ex(PlatformBitmap *bitmap, PlatformFont *font,
 // ============================================================================
 
 int platform_install_sound(int digi, int midi, const char *cfg) {
-    if (!TTF_Init()) {
+    if (!g_embedded_ttf_initialized && !TTF_Init()) {
         char note[160];
         snprintf(note, sizeof(note), "TTF_Init failed: %s", SDL_GetError());
         platform_host_log(note);
         fprintf(stderr, "%s\n", note);
         return -1;
+    }
+
+    if (g_video_callback) {
+        g_embedded_ttf_initialized = true;
+        return ensure_mixer() ? 0 : -1;
     }
 
     if (!ensure_mixer()) {
@@ -2030,12 +2145,12 @@ void platform_adjust_sample(PlatformSample *sample, int vol, int pan, int freq, 
 // CONFIG FILE
 // ============================================================================
 
-static char config_file[512] = "config.lua";
+static char config_file[sizeof(g_base_path)] = "config.lua";
 
 enum { CONFIG_CACHE_FILES = 16 };
 
 typedef struct {
-    char path[512];
+    char path[sizeof(config_file)];
     lua_State *lua;
     unsigned last_use;
 } ConfigCache;
@@ -2070,8 +2185,58 @@ static ConfigCache *cached_config(void) {
     return victim;
 }
 
+void platform_embedded_audio(int16_t *stereo, size_t frames) {
+    int bytes = (int)(frames * 2 * sizeof(*stereo));
+    if (!g_mixer || MIX_Generate(g_mixer, stereo, bytes) < 0) {
+        memset(stereo, 0, (size_t)bytes);
+    }
+}
+
+void platform_embedded_stop(void) {
+    embedded_debug_reset();
+    if (g_mixer) {
+        MIX_StopAllTracks(g_mixer, 0);
+    }
+}
+
+void platform_unembed(void) {
+    embedded_debug_reset();
+    if (g_music_track) {
+        MIX_DestroyTrack(g_music_track);
+        g_music_track = NULL;
+    }
+    if (g_mixer) {
+        MIX_DestroyMixer(g_mixer);
+        g_mixer = NULL;
+    }
+    if (g_embedded_mixer_initialized) {
+        MIX_Quit();
+        g_embedded_mixer_initialized = false;
+    }
+    if (g_embedded_ttf_initialized) {
+        TTF_Quit();
+        g_embedded_ttf_initialized = false;
+    }
+    for (int i = 0; i < CONFIG_CACHE_FILES; i++) {
+        if (config_cache[i].lua) {
+            lua_close(config_cache[i].lua);
+        }
+    }
+    memset(config_cache, 0, sizeof(config_cache));
+    current_config = NULL;
+    config_clock = 0;
+    config_file[0] = '\0';
+
+    SDL_DestroySurface(g_hflip_surface);
+    SDL_DestroySurface(g_vflip_surface);
+    SDL_DestroySurface(g_vhflip_surface);
+    g_hflip_surface = g_vflip_surface = g_vhflip_surface = NULL;
+    g_base_path[0] = '\0';
+    g_video_callback = NULL;
+}
+
 void platform_set_config_file(const char *filename) {
-    char resolved[512];
+    char resolved[sizeof(config_file)];
     resolve_asset_path(filename, resolved, sizeof(resolved));
     if (strcmp(config_file, resolved)) {
         snprintf(config_file, sizeof(config_file), "%s", resolved);
@@ -2144,7 +2309,9 @@ int platform_getb(PlatformColor color) {
 }
 
 void platform_rest(int milliseconds) {
-    SDL_Delay(milliseconds);
+    if (!g_video_callback) {
+        SDL_Delay(milliseconds);
+    }
 }
 
 uint64_t platform_get_ticks(void) {
@@ -2186,7 +2353,9 @@ void platform_clear(PlatformBitmap *bitmap) {
 }
 
 void platform_clear_keybuf(void) {
-    SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP);
+    if (!g_video_callback) {
+        SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP);
+    }
 }
 
 void platform_set_trans_blender(int r, int g, int b, int a) {
@@ -2242,11 +2411,20 @@ void platform_present_screen(void) {
 }
 
 void platform_present_bitmap(PlatformBitmap *src) {
-    if (!src || !src->surface || !g_renderer || !g_screen_texture) {
+    if (!src || !src->surface) {
         return;
     }
 
     SDL_Surface *surf = (SDL_Surface *)src->surface;
+    if (g_video_callback) {
+        if (surf->format == SDL_PIXELFORMAT_ARGB8888 && surf->w >= 640 && surf->h >= 480) {
+            g_video_callback(surf->pixels, 640, 480, surf->pitch);
+        }
+        return;
+    }
+    if (!g_renderer || !g_screen_texture) {
+        return;
+    }
     /* The PS5 scanout swaps red and blue while it expands the frame.
        Copy the ARGB bytes straight across; a per-pixel swap here is a
        second full-frame pass. */
@@ -2321,7 +2499,7 @@ void platform_invalidate_stage_texture(void) {
 }
 
 int platform_stage_gpu_available(void) {
-    if (g_stage_gpu_disabled) {
+    if (g_video_callback || g_stage_gpu_disabled) {
         return 0;
     }
     return platform_host_stage_gpu();

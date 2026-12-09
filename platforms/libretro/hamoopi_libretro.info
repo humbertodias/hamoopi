@@ -1,0 +1,8 @@
+display_name = "Hamoopi"
+corename = "Hamoopi"
+categories = "Game"
+systemname = "Hamoopi"
+supports_no_game = "true"
+supported_extensions = "lua"
+savestate = "false"
+cheats = "false"

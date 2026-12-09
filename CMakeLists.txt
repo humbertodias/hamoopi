@@ -3,6 +3,7 @@ project(HAMOOPI C)
 set(EXECUTABLE_NAME "HAMOOPI")
 set(ICON_NAME "hamoopi")
 
+option(HAMOOPI_LIBRETRO "Build the Hamoopi libretro core" OFF)
 option(STEAMDECK "Build specifically for Steam Deck (SteamOS)" OFF)
 option(NINTENDO_SWITCH "Build for Nintendo Switch homebrew (devkitPro)" OFF)
 option(HAMOOPI_PS5 "Build for PlayStation 5 homebrew" OFF)
@@ -53,7 +54,12 @@ include(${CMAKE_SOURCE_DIR}/platforms/wasm/Wasm.cmake)
 
 # --- Global static configuration ---
 set(BUILD_SHARED_LIBS OFF)
-if(NOT HAMOOPI_PS5 AND NOT HAMOOPI_PS4)
+if(HAMOOPI_LIBRETRO AND EMSCRIPTEN)
+    message(FATAL_ERROR "HAMOOPI_LIBRETRO requires a desktop or console toolchain")
+endif()
+if(HAMOOPI_LIBRETRO AND NOT (NINTENDO_SWITCH OR HAMOOPI_PS5 OR HAMOOPI_PS4))
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+elseif(NOT HAMOOPI_PS5 AND NOT HAMOOPI_PS4)
     set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
 endif()
 set(CMAKE_FIND_FRAMEWORK NEVER)
@@ -219,6 +225,7 @@ add_subdirectory(src/core)
 
 # --- Biblioteca ---
 add_library(HAMOOPI_LIB STATIC
+        src/game/main.c
         src/game/input.c
         src/game/catalog.c
         src/game/combat.c
@@ -255,7 +262,7 @@ if(NINTENDO_SWITCH)
 endif()
 
 # --- Executável ---
-add_executable(HAMOOPI src/game/main.c)
+add_executable(HAMOOPI src/game/standalone.c)
 set(HAMOOPI_VERSION_DIR "${CMAKE_CURRENT_BINARY_DIR}/version")
 set(HAMOOPI_VERSION_FILES "${HAMOOPI_VERSION_DIR}/build_version.h")
 if(EMSCRIPTEN)
@@ -283,7 +290,10 @@ if(NOT NINTENDO_SWITCH AND NOT EMSCRIPTEN AND NOT HAMOOPI_PS5 AND NOT HAMOOPI_PS
 endif()
 
 
-hamoopi_desktop_frameworks()
+if(WIN32)
+    target_compile_definitions(HAMOOPI PRIVATE SDL_MAIN_HANDLED)
+endif()
+hamoopi_macos_frameworks(HAMOOPI)
 
 if(NINTENDO_SWITCH)
     hamoopi_switch_link()
@@ -319,4 +329,8 @@ else()
     install(TARGETS HAMOOPI RUNTIME DESTINATION . COMPONENT HAMOOPI_Runtime)
     install(DIRECTORY data DESTINATION . COMPONENT HAMOOPI_Runtime)
     install(FILES SETUP.lua README.md LICENSE DESTINATION . COMPONENT HAMOOPI_Runtime)
+endif()
+
+if(HAMOOPI_LIBRETRO)
+    add_subdirectory(platforms/libretro)
 endif()

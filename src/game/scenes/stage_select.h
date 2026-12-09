@@ -4,4 +4,4 @@
 #include "game/globals.h"
 
 void GameLoop_ModoMapa();
-
+void clear_stage_select_cache(void);

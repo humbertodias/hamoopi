@@ -10,7 +10,12 @@ Run from the repository root.
 make -C platforms/ps5 compile
 ```
 
-Docker cross-compiles `build-ps5/HAMOOPI.elf` and packages the console folder at `platforms/ps5/out/PPSA80211/`. The compiler output stays named `HAMOOPI.elf`. The folder the scanner registers names that file `eboot.bin` and adds `sce_sys/param.json` plus `sce_sys/icon0.png`. The same step writes `platforms/ps5/out/HAMOOPI-ps5-Release.zip`. GitHub Actions uses the same Makefile and includes the ZIP in tagged releases.
+Docker builds the signed native title and stages it at `platforms/ps5/out/PPSA80211/`. The same command writes two ZIP files in `platforms/ps5/out/`.
+
+- `HAMOOPI-ps5-Release.zip` contains the native title, payload ELF, assets and companion `libc.prx`.
+- `HAMOOPI-libretro-ps5-Release.zip` contains the static `cores/hamoopi_libretro.a` and its assets for a PS5 frontend. See the [libretro build guide](LIBRETRO.md#consoles).
+
+GitHub Actions uses the same Makefile and includes both ZIPs in tagged releases.
 
 With the SDK, LLVM, CMake, Make, Git and ZIP installed locally, run `make -C platforms/ps5 package PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk`. Use the `elf` target to compile without packaging.
 

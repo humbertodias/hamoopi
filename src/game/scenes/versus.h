@@ -6,4 +6,4 @@
 #include "game/input.h"
 
 void GameLoop_TelaDeVersus();
-
+void clear_versus_cache(void);

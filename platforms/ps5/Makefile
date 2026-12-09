@@ -8,6 +8,7 @@ TITLE_ID := PPSA80211
 PS5_NATIVE_TOOLS ?= /opt/ps5-native
 FOLDER := $(ROOT)/out/$(TITLE_ID)
 PACKAGE := $(ROOT)/out/HAMOOPI-ps5-$(CMAKE_BUILD_TYPE).zip
+LIBRETRO_PACKAGE := $(ROOT)/out/HAMOOPI-libretro-ps5-$(CMAKE_BUILD_TYPE).zip
 
 .PHONY: compile image elf package
 
@@ -23,8 +24,9 @@ elf:
 		{ echo "Set PS5_PAYLOAD_SDK to the installed PS5 payload SDK" >&2; exit 1; }
 	cmake -S "$(REPO)" -B "$(BUILD_DIR)" -G "Unix Makefiles" \
 		-DCMAKE_TOOLCHAIN_FILE="$(PS5_PAYLOAD_SDK)/toolchain/prospero.cmake" \
-		-DCMAKE_BUILD_TYPE="$(CMAKE_BUILD_TYPE)" -DHAMOOPI_PS5=ON $(CMAKE_ARGS)
-	cmake --build "$(BUILD_DIR)" --target HAMOOPI --parallel $(JOBS)
+		-DCMAKE_BUILD_TYPE="$(CMAKE_BUILD_TYPE)" -DHAMOOPI_PS5=ON -DHAMOOPI_LIBRETRO=ON $(CMAKE_ARGS)
+	cmake --build "$(BUILD_DIR)" --target HAMOOPI hamoopi_libretro --parallel $(JOBS)
+	cmake --install "$(BUILD_DIR)" --component HAMOOPI_Libretro --prefix "$(BUILD_DIR)/libretro"
 	if [ -x "$(PS5_NATIVE_TOOLS)/ps5-native-tool" ]; then \
 		set -e; \
 		cmake --build "$(BUILD_DIR)" --target HAMOOPI_ps5_native --parallel $(JOBS); \
@@ -67,7 +69,16 @@ package: elf
 		test -f "$$work/$(TITLE_ID)/SETUP.lua"; \
 		test -f "$$work/$(TITLE_ID)/data/catalog.lua"; \
 		test ! -e "$$work/$(TITLE_ID)/HAMOOPI.elf"; \
+	test -s "$(BUILD_DIR)/libretro/cores/hamoopi_libretro.a"; \
+	test -s "$(BUILD_DIR)/libretro/info/hamoopi_libretro.info"; \
+	test -s "$(BUILD_DIR)/libretro/system/hamoopi/SETUP.lua"; \
+	test -s "$(BUILD_DIR)/libretro/system/hamoopi/data/catalog.lua"; \
 		(cd "$$work" && zip -qr hamoopi.zip $(TITLE_ID)); \
+	(cd "$(BUILD_DIR)/libretro" && cmake -E tar cf "$$work/hamoopi-libretro.zip" \
+		--format=zip cores info system LICENSE); \
+	unzip -tq "$$work/hamoopi.zip"; \
+	unzip -tq "$$work/hamoopi-libretro.zip"; \
 		rm -rf "$(FOLDER)" "$(ROOT)/out/HAMOOPI"; \
 		mv "$$work/$(TITLE_ID)" "$(FOLDER)"; \
-		mv "$$work/hamoopi.zip" "$(PACKAGE)"
+	mv "$$work/hamoopi.zip" "$(PACKAGE)"; \
+	mv "$$work/hamoopi-libretro.zip" "$(LIBRETRO_PACKAGE)"

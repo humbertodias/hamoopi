@@ -1,6 +1,15 @@
 #include "options.h"
 #include "game/match_config.h"
 
+static BITMAP *opt_text = NULL;
+static unsigned opt_fp = 0;
+
+void clear_options_cache(void) {
+    destroy_bitmap(opt_text);
+    opt_text = NULL;
+    opt_fp = 0;
+}
+
 void GameLoop_OptionsMode() {
     if (timermenus >= 15) {
         int salvardados = 0;
@@ -93,8 +102,6 @@ void GameLoop_OptionsMode() {
     if (options_op == 15) { draw_sprite(bufferx, spr_menu_icon, 130, 70+(espacamento*14)); }
 
     //desenha valores configuraveis
-    static BITMAP *opt_text = NULL;
-    static unsigned opt_fp = 0;
     if (!opt_text) {
         opt_text = create_bitmap(640, 480);
     }

@@ -3,6 +3,21 @@
 #include "game/combat.h"
 #include "game/match_config.h"
 
+static BITMAP *vs_text = NULL;
+static BITMAP *p2_inv_src = NULL;
+static BITMAP *p1_2x_src = NULL;
+static BITMAP *p2_2x_src = NULL;
+static unsigned vs_fp = 0;
+
+void clear_versus_cache(void) {
+    destroy_bitmap(vs_text);
+    vs_text = NULL;
+    p2_inv_src = NULL;
+    p1_2x_src = NULL;
+    p2_2x_src = NULL;
+    vs_fp = 0;
+}
+
 void GameLoop_TelaDeVersus() {
     if (timermenus == 0) { play_midi(bgm_versus_mode, 0); } //bgm
     int iniciaRound = 0;
@@ -46,9 +61,6 @@ void GameLoop_TelaDeVersus() {
         desktop_combat_start(&settings);
     }
 
-    static BITMAP *p2_inv_src = NULL;
-    static BITMAP *p1_2x_src = NULL;
-    static BITMAP *p2_2x_src = NULL;
 
     //bg
     draw_sprite(bufferx, VS_SCREEN, 0, 0);
@@ -63,8 +75,6 @@ void GameLoop_TelaDeVersus() {
 
     /* Stats text is expensive TTF; bake until the record changes. */
     if (platform_host_menu_text_shadows()) {
-        static BITMAP *vs_text = NULL;
-        static unsigned vs_fp = 0;
         if (!vs_text) {
             vs_text = create_bitmap(640, 80);
         }

@@ -1,0 +1,6 @@
+file(MAKE_DIRECTORY "${system_dir}/hamoopi")
+file(COPY "${source_dir}/SETUP.lua" "${source_dir}/data" DESTINATION "${system_dir}/hamoopi")
+execute_process(COMMAND "${test_program}" "${system_dir}" RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "Hamoopi libretro smoke test failed: ${result}")
+endif()

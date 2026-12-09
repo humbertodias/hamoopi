@@ -2,6 +2,27 @@
 #include "game/catalog.h"
 #include "game/utils.h"
 
+static BITMAP *sel_text = NULL;
+static int last_name_p1_id = -1;
+static int last_name_p2_id = -1;
+static unsigned sel_fp = 0;
+static int last_bg_id = -1;
+static BITMAP *p2_inv_src = NULL;
+static BITMAP *p1_2x_src = NULL;
+static BITMAP *p2_2x_src = NULL;
+
+void clear_char_select_cache(void) {
+    destroy_bitmap(sel_text);
+    sel_text = NULL;
+    last_name_p1_id = -1;
+    last_name_p2_id = -1;
+    sel_fp = 0;
+    last_bg_id = -1;
+    p2_inv_src = NULL;
+    p1_2x_src = NULL;
+    p2_2x_src = NULL;
+}
+
 void GameLoop_SelectCharMode()
 {
     if (timermenus == 0) { play_midi(bgm_select_screen, 1); } //bgm
@@ -16,6 +37,7 @@ void GameLoop_SelectCharMode()
         }
         //BIG P1
         sprintf(P1BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[1]);
+        destroy_bitmap(P1BIGDisplay);
         P1BIGDisplay = load_bitmap(P1BIGDisplaystring, NULL);
         if (!P1BIGDisplay) { P1BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         //BIG P2
@@ -44,6 +66,7 @@ void GameLoop_SelectCharMode()
             if (SelectCharP2ID == 8) {
                 sprintf(P2BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[8]);
             }
+            destroy_bitmap(P2BIGDisplay);
             P2BIGDisplay = load_bitmap(P2BIGDisplaystring, NULL);
             if (!P2BIGDisplay) { P2BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         }
@@ -103,6 +126,7 @@ void GameLoop_SelectCharMode()
             if (SelectCharP1ID == 8) {
                 sprintf(P1BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[8]);
             }
+            destroy_bitmap(P1BIGDisplay);
             P1BIGDisplay = load_bitmap(P1BIGDisplaystring, NULL);
             if (!P1BIGDisplay) { P1BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         }
@@ -133,6 +157,7 @@ void GameLoop_SelectCharMode()
             if (SelectCharP1ID == 1) {
                 sprintf(P1BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[1]);
             }
+            destroy_bitmap(P1BIGDisplay);
             P1BIGDisplay = load_bitmap(P1BIGDisplaystring, NULL);
             if (!P1BIGDisplay) { P1BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         }
@@ -167,6 +192,7 @@ void GameLoop_SelectCharMode()
             if (SelectCharP2ID == 8) {
                 sprintf(P2BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[8]);
             }
+            destroy_bitmap(P2BIGDisplay);
             P2BIGDisplay = load_bitmap(P2BIGDisplaystring, NULL);
             if (!P2BIGDisplay) { P2BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         }
@@ -197,14 +223,13 @@ void GameLoop_SelectCharMode()
             if (SelectCharP2ID == 1) {
                 sprintf(P2BIGDisplaystring, "data/chars/%s/000_00.png", Lista_de_Personagens_Instalados[1]);
             }
+            destroy_bitmap(P2BIGDisplay);
             P2BIGDisplay = load_bitmap(P2BIGDisplaystring, NULL);
             if (!P2BIGDisplay) { P2BIGDisplay = load_bitmap("data/system/000_00.png", NULL); }
         }
     }
 
     //define nome dos personagens (only when cursor ID changes)
-    static int last_name_p1_id = -1;
-    static int last_name_p2_id = -1;
     if (SelectCharP1ID != last_name_p1_id) {
         last_name_p1_id = SelectCharP1ID;
         char SelectCharP1Caminho[99];
@@ -231,8 +256,6 @@ void GameLoop_SelectCharMode()
     SelectCharTimerAnim++;
     if (SelectCharTimerAnim > 5) { SelectCharTimerAnim = 0; } //usado para animar o cursor e elementos da tela
 
-    static BITMAP *sel_text = NULL;
-    static unsigned sel_fp = 0;
     if (!sel_text) {
         sel_text = create_bitmap(640, 480);
     }
@@ -313,7 +336,6 @@ void GameLoop_SelectCharMode()
         }
 
         //desenha nome do cenario na tela (cache until SelectBGID changes)
-        static int last_bg_id = -1;
         static char bg_read[50] = "";
         if (SelectBGID != last_bg_id) {
             last_bg_id = SelectBGID;
@@ -358,8 +380,9 @@ void GameLoop_SelectCharMode()
         P[1].Type = get_config_int("Info", "Type", 1);
         //verifica se o personagem possui paleta de cores
         sprintf(p1_palette_path, "data/chars/%s/pallete.png", ChoiceP1);
-        p1_palette = load_bitmap(p1_palette_path, NULL);
-        if (!p1_palette) { P[1].PossuiPaletaDeCor = 0; } else { P[1].PossuiPaletaDeCor = 1; }
+        BITMAP *palette = platform_file_exists(p1_palette_path) ? load_bitmap(p1_palette_path, NULL) : NULL;
+        P[1].PossuiPaletaDeCor = palette != NULL;
+        destroy_bitmap(palette);
         //define a cor do personagem, se ele tiver paleta de cores
         if (P[1].PossuiPaletaDeCor == 1) {
             if (P[1].key_BT1_pressed == 1) { P[1].DefineCorDaPaleta = 0; }
@@ -403,8 +426,9 @@ void GameLoop_SelectCharMode()
         P[2].Type = get_config_int("Info", "Type", 1);
         //verifica se o personagem possui paleta de cores
         sprintf(p2_palette_path, "data/chars/%s/pallete.png", ChoiceP2);
-        p2_palette = load_bitmap(p2_palette_path, NULL);
-        if (!p2_palette) { P[2].PossuiPaletaDeCor = 0; } else { P[2].PossuiPaletaDeCor = 1; }
+        BITMAP *palette = platform_file_exists(p2_palette_path) ? load_bitmap(p2_palette_path, NULL) : NULL;
+        P[2].PossuiPaletaDeCor = palette != NULL;
+        destroy_bitmap(palette);
         //define a cor do personagem, se ele tiver paleta de cores
         if (P[2].PossuiPaletaDeCor == 1) {
             if (P[2].key_BT1_pressed == 1) { P[2].DefineCorDaPaleta = 0; }
@@ -515,9 +539,6 @@ void GameLoop_SelectCharMode()
     if (strcmp(ChoiceP2, "") == 0) { draw_sprite(bufferx, sel_mark_p2, -32+64+(64*(SelectCharP2ID)), 449); }
 
     //BIG DISPLAYs
-    static BITMAP *p2_inv_src = NULL;
-    static BITMAP *p1_2x_src = NULL;
-    static BITMAP *p2_2x_src = NULL;
     //P1
     ensure_scaled_portrait(P1BIGDisplay2x, P1BIGDisplay, P1BIGDisplay, &p1_2x_src);
     draw_sprite(bufferx, P1BIGDisplay2x, 5, 140);

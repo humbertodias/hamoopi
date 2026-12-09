@@ -1,6 +1,21 @@
 #include "stage_select.h"
 #include "game/utils.h"
 
+static BITMAP *map_title = NULL;
+static char cached_p2_name[50] = "";
+static BITMAP *p1_2x_src = NULL;
+static BITMAP *p2_inv_src = NULL;
+static BITMAP *p2_2x_src = NULL;
+
+void clear_stage_select_cache(void) {
+    destroy_bitmap(map_title);
+    map_title = NULL;
+    cached_p2_name[0] = '\0';
+    p1_2x_src = NULL;
+    p2_inv_src = NULL;
+    p2_2x_src = NULL;
+}
+
 void GameLoop_ModoMapa() {
     if (timermenus == 0) { play_midi(bgm_versus_mode, 0); } //bgm
     if (key[KEY_ESC]) {
@@ -20,9 +35,6 @@ void GameLoop_ModoMapa() {
     if (ModoMapaTimerAnim > 5) { ModoMapaTimerAnim = 0; } //usado para animar elementos da tela
 
     /* Load P2 portrait only when the name changes (was every frame). */
-    static char cached_p2_name[50] = "";
-    static BITMAP *p2_inv_src = NULL;
-    static BITMAP *p2_2x_src = NULL;
     if (timermenus == 0 || strcmp(cached_p2_name, P[2].Name) != 0) {
         safe_copy_name(cached_p2_name, P[2].Name, sizeof(cached_p2_name));
         snprintf(P2BIGDisplaystring, sizeof(P2BIGDisplaystring), "data/chars/%s/000_00.png", P[2].Name);
@@ -34,7 +46,6 @@ void GameLoop_ModoMapa() {
 
     draw_sprite(bufferx, SELECT_CHARS, 0, 0); //bg
     {
-        static BITMAP *map_title = NULL;
         if (!map_title) {
             map_title = create_bitmap(640, 36);
             if (map_title) {
@@ -108,7 +119,6 @@ void GameLoop_ModoMapa() {
     }
 
     //P1
-    static BITMAP *p1_2x_src = NULL;
     ensure_scaled_portrait(P1BIGDisplay2x, P1BIGDisplay, P1BIGDisplay, &p1_2x_src);
     draw_sprite(bufferx, P1BIGDisplay2x, 5, 140);
     //P2
