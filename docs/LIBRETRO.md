@@ -46,6 +46,23 @@ A pasta `platforms/libretro/out` tem os arquivos para instalação manual nos di
 
 Em **Load Core**, selecione **Hamoopi**. Em seguida, escolha **Start Core**. Pressione **Start** para passar pelas telas iniciais. Use **Start** no primeiro controle para entrar em **Versus**. Cada jogador escolhe seu personagem com um botão de ataque. O direcional controla o movimento e **B**, **A**, **Y**, **X**, **L** e **R** mapeiam para os seis ataques.
 
+Os atalhos de debug da luta são os mesmos do pacote de PS5. O RetroPad não tem touchpad, então o **Select** do primeiro controle ocupa esse lugar. Segure Select e pressione o outro botão: esse botão não anda, não ataca, não pausa e não sai da luta. Select sozinho não faz nada enquanto está preso; ao soltar, sem outro botão junto, continua saindo da luta. As teclas F1 a F12 do teclado também valem quando o frontend as entrega ao core. No RetroArch, o foco do jogo (Scroll Lock) impede que o atalho de menu consuma o F1.
+
+| Segure Select e pressione | Tecla | Efeito |
+| --- | --- | --- |
+| L | F1 | Mostra ou esconde o painel de debug |
+| R | F2 | Mostra ou esconde hitboxes e hurtboxes |
+| Y | F3 | Mostra ou esconde o histórico de input |
+| X | F4 | Mostra ou esconde o frame data |
+| B | F5 | Diminui a energia do P1 |
+| A | F6 | Aumenta a energia do P1 |
+| L2 | F7 | Diminui a energia do P2 |
+| R2 | F8 | Aumenta a energia do P2 |
+| L3 | F9 | Define o quadro para 1 por segundo |
+| R3 | F10 | Diminui o quadro em 1, até 1 |
+| Esquerda | F11 | Aumenta o quadro em 1, até 60 |
+| Direita | F12 | Define o quadro para 60 |
+
 O protótipo roda a 60 quadros por segundo. A câmera lenta de fim de round da versão SDL e os save states ainda estão pendentes.
 
 Para rodar o teste automatizado que joga uma partida de teste via API, incluindo reset e recarga do core, use o CTest.

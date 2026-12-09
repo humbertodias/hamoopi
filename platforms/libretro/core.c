@@ -17,7 +17,11 @@
     MAP(L, BT5, "Attack 5") \
     MAP(R, BT6, "Attack 6") \
     MAP(SELECT, SELECT, "Select / Back") \
-    MAP(START, START, "Start / Confirm")
+    MAP(START, START, "Start / Confirm") \
+    MAP(L2, L2, "Select+L2: lower P2 energy") \
+    MAP(R2, R2, "Select+R2: raise P2 energy") \
+    MAP(L3, L3, "Select+L3: 1 FPS") \
+    MAP(R3, R3, "Select+R3: lower FPS")
 
 #define RETRO_PAD_ID(pad_id, button, label) [PLATFORM_PAD_##button] = RETRO_DEVICE_ID_JOYPAD_##pad_id,
 static const unsigned pad_ids[PLATFORM_PAD_BUTTON_COUNT] = {PAD_INPUTS(RETRO_PAD_ID)};
@@ -180,9 +184,16 @@ void retro_run(void) {
         }
     }
 
+    uint16_t function_keys = 0;
+    for (unsigned key = 0; key < 12; key++) {
+        if (input_state(0, RETRO_DEVICE_KEYBOARD, 0, RETROK_F1 + key)) {
+            function_keys |= (uint16_t)(1u << key);
+        }
+    }
+
     presented = false;
     if (loaded && !game_should_quit()) {
-        platform_embedded_input(buttons);
+        platform_embedded_input(buttons, function_keys);
         game_run_frame();
     }
     if (!presented) {

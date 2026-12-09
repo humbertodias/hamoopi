@@ -749,9 +749,73 @@ static void platform_apply_gamepad_to_keys(void) {
     }
 }
 
-void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT]) {
+/* Same debug keys as the touchpad chord. The RetroPad has no touchpad, so
+ * player 1's Select is that hold. A chord button does not also play.
+ * Select alone does nothing until it is released without a chord. */
+static const int k_embedded_debug_key[PLATFORM_PAD_BUTTON_COUNT] = {
+    [PLATFORM_PAD_BT5] = PKEY_F1,
+    [PLATFORM_PAD_BT6] = PKEY_F2,
+    [PLATFORM_PAD_BT3] = PKEY_F3,
+    [PLATFORM_PAD_BT4] = PKEY_F4,
+    [PLATFORM_PAD_BT1] = PKEY_F5,
+    [PLATFORM_PAD_BT2] = PKEY_F6,
+    [PLATFORM_PAD_L2] = PKEY_F7,
+    [PLATFORM_PAD_R2] = PKEY_F8,
+    [PLATFORM_PAD_L3] = PKEY_F9,
+    [PLATFORM_PAD_R3] = PKEY_F10,
+    [PLATFORM_PAD_LEFT] = PKEY_F11,
+    [PLATFORM_PAD_RIGHT] = PKEY_F12
+};
+
+static int embedded_select_held;
+static int embedded_select_chord;
+
+static void embedded_debug_reset(void) {
+    embedded_select_held = 0;
+    embedded_select_chord = 0;
+}
+
+static int apply_embedded_debug_chord(uint16_t buttons) {
+    int any = 0;
+    for (int button = 0; button < PLATFORM_PAD_BUTTON_COUNT; button++) {
+        if (k_embedded_debug_key[button] && (buttons & (1u << button))) {
+            platform_key_or(k_embedded_debug_key[button], 1);
+            any = 1;
+        }
+    }
+    return any;
+}
+
+static void apply_embedded_function_keys(uint16_t function_keys) {
+    static const int ids[12] = {
+        PKEY_F1, PKEY_F2, PKEY_F3, PKEY_F4, PKEY_F5, PKEY_F6,
+        PKEY_F7, PKEY_F8, PKEY_F9, PKEY_F10, PKEY_F11, PKEY_F12
+    };
+    for (int key = 0; key < 12; key++) {
+        platform_key_or(ids[key], function_keys & (1u << key));
+    }
+}
+
+void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT], uint16_t function_keys) {
+    const int select = (buttons[0] & (1u << PLATFORM_PAD_SELECT)) != 0;
     memset((void *)g_translated_key_state, 0, sizeof(g_translated_key_state));
+    if (select) {
+        if (apply_embedded_debug_chord(buttons[0])) {
+            embedded_select_chord = 1;
+        }
+    } else if (embedded_select_held && !embedded_select_chord) {
+        platform_key_or(g_pad_binds[0].select, 1);
+        platform_key_or(PKEY_ESC, 1);
+    }
+    if (!select) {
+        embedded_select_chord = 0;
+    }
+    embedded_select_held = select;
+
     for (int player = 0; player < PLATFORM_PAD_COUNT; player++) {
+        if (player == 0 && select) {
+            continue;
+        }
         const PlatformPadBinds *bind = &g_pad_binds[player];
         const int keys[PLATFORM_PAD_BUTTON_COUNT] = {
             [PLATFORM_PAD_UP] = bind->up, [PLATFORM_PAD_DOWN] = bind->down,
@@ -765,8 +829,10 @@ void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT]) {
             platform_key_or(keys[button], buttons[player] & (1u << button));
         }
     }
-    platform_key_or(PKEY_ENTER, buttons[0] & ((1u << PLATFORM_PAD_START) | (1u << PLATFORM_PAD_BT1)));
-    platform_key_or(PKEY_ESC, buttons[0] & (1u << PLATFORM_PAD_SELECT));
+    if (!select) {
+        platform_key_or(PKEY_ENTER, buttons[0] & ((1u << PLATFORM_PAD_START) | (1u << PLATFORM_PAD_BT1)));
+    }
+    apply_embedded_function_keys(function_keys);
 }
 
 volatile char* platform_get_key_state(void) {
@@ -2127,12 +2193,14 @@ void platform_embedded_audio(int16_t *stereo, size_t frames) {
 }
 
 void platform_embedded_stop(void) {
+    embedded_debug_reset();
     if (g_mixer) {
         MIX_StopAllTracks(g_mixer, 0);
     }
 }
 
 void platform_unembed(void) {
+    embedded_debug_reset();
     if (g_music_track) {
         MIX_DestroyTrack(g_music_track);
         g_music_track = NULL;

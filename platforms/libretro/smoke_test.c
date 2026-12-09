@@ -42,7 +42,14 @@ static void poll_cb(void) {
     poll_count++;
 }
 
+static unsigned held_key;
+static unsigned bright_row;
+
 static int16_t input_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
+    if (device == RETRO_DEVICE_KEYBOARD) {
+        CHECK(port == 0 && index == 0);
+        return id == held_key;
+    }
     CHECK(port < 2 && device == RETRO_DEVICE_JOYPAD && index == 0 && id < 16);
     queried_ports |= 1u << port;
     return (buttons[port] & (1u << id)) != 0;
@@ -56,6 +63,14 @@ static void video_cb(const void *pixels, unsigned width, unsigned height, size_t
         const uint32_t *row = (const uint32_t *)(buffer + y * pitch);
         for (unsigned x = 0; x < width; x += 4) {
             frame_hash = (frame_hash ^ (row[x] & 0xffffffu)) * 16777619u;
+        }
+    }
+    const uint32_t *debug_row = (const uint32_t *)(buffer + 150 * pitch);
+    bright_row = 0;
+    for (unsigned x = 220; x < 420; x++) {
+        uint32_t pixel = debug_row[x] & 0xffffffu;
+        if ((pixel & 0xffu) > 220 && ((pixel >> 8) & 0xffu) > 220 && ((pixel >> 16) & 0xffu) > 220) {
+            bright_row++;
         }
     }
     video_count++;
@@ -125,6 +140,16 @@ int main(int argc, char **argv) {
     unsigned audible_before_attacks = audible_count;
     run(80, 1u << RETRO_DEVICE_ID_JOYPAD_B, 1u << RETRO_DEVICE_ID_JOYPAD_A);
     CHECK(audible_count > audible_before_attacks);
+
+    const unsigned before_debug = bright_row;
+    run(2, (1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_L), 0);
+    const unsigned debug_on = bright_row;
+    CHECK(debug_on > before_debug);
+    run(2, 0, 0);
+    held_key = RETROK_F1;
+    run(2, 0, 0);
+    held_key = 0;
+    CHECK(bright_row < debug_on);
 
     retro_reset();
     run(20, 0, 0);

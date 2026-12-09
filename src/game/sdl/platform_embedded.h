@@ -17,6 +17,10 @@ enum PlatformPadButton {
     PLATFORM_PAD_BT6,
     PLATFORM_PAD_SELECT,
     PLATFORM_PAD_START,
+    PLATFORM_PAD_L2,
+    PLATFORM_PAD_R2,
+    PLATFORM_PAD_L3,
+    PLATFORM_PAD_R3,
     PLATFORM_PAD_BUTTON_COUNT
 };
 
@@ -27,7 +31,8 @@ typedef void (*PlatformVideoCallback)(const void *pixels, unsigned width,
 
 /* Configure before game_initialize(). Assets are resolved under asset_root. */
 int platform_embed(const char *asset_root, PlatformVideoCallback video);
-void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT]);
+/* function_keys bit 0 is F1 through bit 11 for F12, already translated by the host. */
+void platform_embedded_input(const uint16_t buttons[PLATFORM_PAD_COUNT], uint16_t function_keys);
 void platform_embedded_audio(int16_t *stereo, size_t frames);
 void platform_embedded_stop(void);
 void platform_unembed(void);
