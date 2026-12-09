@@ -1,5 +1,7 @@
 #include "libretro.h"
 
+#include <string.h>
+
 #include "game/constants.h"
 #include "game/game_loop.h"
 #include "game/sdl/platform.h"
@@ -82,7 +84,8 @@ void retro_get_system_info(struct retro_system_info *info) {
     *info = (struct retro_system_info){
         .library_name = "Hamoopi",
         .library_version = "0.1",
-        .valid_extensions = ""
+        .valid_extensions = "lua",
+        .need_fullpath = true
     };
 }
 
@@ -113,29 +116,73 @@ static void submit_video(const void *pixels, unsigned width, unsigned height, si
     presented = true;
 }
 
+/* The content file is SETUP.lua. Its directory is the asset root, so data/ sits beside it. */
+static int content_asset_root(const char *path, char *root, size_t size) {
+    const char *slash = NULL;
+    if (!path || !path[0]) {
+        return 0;
+    }
+    for (const char *cursor = path; *cursor; cursor++) {
+        if (*cursor == '/' || *cursor == '\\') {
+            slash = cursor;
+        }
+    }
+    const char *base = slash ? slash + 1 : path;
+    if (strcmp(base, "SETUP.lua") != 0) {
+        return 0;
+    }
+    if (!slash) {
+        return snprintf(root, size, ".") > 0;
+    }
+    size_t length = (size_t)(slash - path);
+    if (length == 0) {
+        return snprintf(root, size, "%c", *slash) > 0;
+    }
+    if (length >= size) {
+        return 0;
+    }
+    memcpy(root, path, length);
+    root[length] = '\0';
+    return 1;
+}
+
 bool retro_load_game(const struct retro_game_info *game) {
     const char *system_dir = NULL;
     char asset_root[1024];
     enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
+    int from_content = game != NULL;
 
-    if (loaded || game) {
+    if (loaded) {
         return false;
     }
     if (!environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) {
         report_error("XRGB8888 is required.");
         return false;
     }
-    if (!environment(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) || !system_dir) {
-        report_error("Could not get the frontend system directory.");
-        return false;
+    if (from_content) {
+        if (!content_asset_root(game->path, asset_root, sizeof(asset_root))) {
+            report_error("Choose SETUP.lua. The data directory must sit beside it.");
+            return false;
+        }
+    } else {
+        if (!environment(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) || !system_dir) {
+            report_error("Could not get the frontend system directory.");
+            return false;
+        }
+        int length = snprintf(asset_root, sizeof(asset_root), "%s/hamoopi", system_dir);
+        if (length < 0 || (size_t)length >= sizeof(asset_root)) {
+            report_error("The asset directory path is too long.");
+            return false;
+        }
     }
-    int length = snprintf(asset_root, sizeof(asset_root), "%s/hamoopi", system_dir);
-    if (length < 0 || (size_t)length >= sizeof(asset_root) || !platform_embed(asset_root, submit_video)) {
+    if (!platform_embed(asset_root, submit_video)) {
         report_error("The asset directory path is too long.");
         return false;
     }
     if (!platform_file_exists("SETUP.lua") || !platform_file_exists("data/system/GAME_logo.png")) {
-        report_error("Place SETUP.lua and the data directory in system/hamoopi.");
+        report_error(from_content
+            ? "Choose SETUP.lua. The data directory must sit beside it."
+            : "Place SETUP.lua and the data directory in system/hamoopi.");
         platform_unembed();
         return false;
     }

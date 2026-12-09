@@ -155,7 +155,12 @@ int main(int argc, char **argv) {
     run(20, 0, 0);
     CHECK(frame_hash == intro);
     retro_unload_game();
-    CHECK(retro_load_game(NULL));
+    char setup[1200];
+    snprintf(setup, sizeof(setup), "%s/hamoopi/SETUP.lua", system_path);
+    struct retro_game_info missing = {.path = "/tmp/other.lua"};
+    struct retro_game_info content = {.path = setup};
+    CHECK(!retro_load_game(&missing));
+    CHECK(retro_load_game(&content));
     run(20, 0, 0);
     CHECK(frame_hash == intro);
     retro_unload_game();

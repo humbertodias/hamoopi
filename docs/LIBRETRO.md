@@ -44,7 +44,9 @@ A pasta `platforms/libretro/out` tem os arquivos para instalação manual nos di
 | `info/hamoopi_libretro.info` | Core Info |
 | `system/hamoopi/` com `SETUP.lua` e `data/` | System/BIOS |
 
-Em **Load Core**, selecione **Hamoopi**. Em seguida, escolha **Start Core**. Pressione **Start** para passar pelas telas iniciais. Use **Start** no primeiro controle para entrar em **Versus**. Cada jogador escolhe seu personagem com um botão de ataque. O direcional controla o movimento e **B**, **A**, **Y**, **X**, **L** e **R** mapeiam para os seis ataques.
+Em **Load Core**, selecione **Hamoopi**. Em **Load Content**, escolha o arquivo `SETUP.lua` do jogo. A pasta `data/` precisa estar ao lado desse arquivo, como na raiz do repositório ou em `platforms/libretro/out/system/hamoopi/`. O RetroArch não abre a pasta em si.
+
+**Start Core**, sem content, continua válido quando `system/hamoopi/` já está no diretório System/BIOS. Pressione **Start** para passar pelas telas iniciais. Use **Start** no primeiro controle para entrar em **Versus**. Cada jogador escolhe seu personagem com um botão de ataque. O direcional controla o movimento e **B**, **A**, **Y**, **X**, **L** e **R** mapeiam para os seis ataques.
 
 Os atalhos de debug da luta são os mesmos do pacote de PS5. O RetroPad não tem touchpad, então o **Select** do primeiro controle ocupa esse lugar. Segure Select e pressione o outro botão: esse botão não anda, não ataca, não pausa e não sai da luta. Select sozinho não faz nada enquanto está preso; ao soltar, sem outro botão junto, continua saindo da luta. As teclas F1 a F12 do teclado também valem quando o frontend as entrega ao core. No RetroArch, o foco do jogo (Scroll Lock) impede que o atalho de menu consuma o F1.
 
