@@ -8,3 +8,4 @@
 
 void GameLoop_GamePlayMode();
 void gameplay_release_hud_alias(void);
+void clear_gameplay_cache(void);

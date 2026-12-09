@@ -18,6 +18,7 @@ PTBR
 
 ## Platforms
 
+- [RetroArch (libretro core)](docs/LIBRETRO.md)
 - [Nintendo Switch (homebrew)](docs/SWITCH.md)
 - [PlayStation 4 (homebrew)](docs/PS4.md)
 - [PlayStation 5 (homebrew)](docs/PS5.md)

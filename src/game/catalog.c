@@ -92,6 +92,12 @@ int desktop_catalog_load(void) {
     return ok;
 }
 
+void desktop_catalog_clear(void) {
+    memset(characters, 0, sizeof(characters));
+    memset(stages, 0, sizeof(stages));
+    loaded = 0;
+}
+
 const char *desktop_catalog_folder(int stage, int slot) {
     return stage ? stages[slot - 1].folder : characters[slot - 1].folder;
 }

@@ -49,7 +49,7 @@ target_compile_options(HAMOOPI_ps5_native_crt PRIVATE
         -fno-exceptions -fno-rtti -fno-use-cxa-atexit)
 
 add_executable(HAMOOPI_ps5_native_pie EXCLUDE_FROM_ALL
-        src/game/main.c
+        src/game/standalone.c
         platforms/ps5/src/ps5_native_runtime.c
         platforms/ps5/src/ps5_native_heap.c
         $<TARGET_OBJECTS:HAMOOPI_ps5_native_crt>

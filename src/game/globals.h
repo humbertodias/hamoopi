@@ -125,8 +125,6 @@ extern int PlaySoundHitLvl3;
 // Color palette variables
 extern char p1_palette_path[80];
 extern char p2_palette_path[80];
-extern BITMAP *p1_palette;
-extern BITMAP *p2_palette;
 extern int P1_ContadorDeCor;
 extern int P2_ContadorDeCor;
 
@@ -263,7 +261,7 @@ extern BITMAP *spr_input_0, *spr_input_1, *spr_input_2, *spr_input_3, *spr_input
         *ed_mode2_off, *bt_reset_input, *bt_up_1, *bt_up_2, *bt_up_3, *bt_down_1, *bt_down_2, *bt_down_3, *bt_left_1, *
         bt_left_2, *bt_left_3, *bt_right_1, *bt_right_2, *bt_right_3, *bt_1, *bt_2, *bt_3, *bt_ss_1, *bt_ss_2, *bt_ss_3,
         *P1_Sombra, *P2_Sombra, *P1_Sombra_Aux, *P2_Sombra_Aux, *P1_energy_flip, *P1_energy_red_fli, *ED_Spr, *ED_Mini,
-        *P1_Spr_Aux, *P2_Spr_Aux, *ED_Spr_Aux, *HitSparkspr, *HitSpark_Aux, *p1_palette, *p2_palette;
+        *P1_Spr_Aux, *P2_Spr_Aux, *ED_Spr_Aux, *HitSparkspr, *HitSpark_Aux;
 
 extern int FD_P1_Status, FD_P1_Startup, FD_P1_Active, FD_P1_Recovery, FD_P1_HitBox01,
         FD_P1_HitBox01x1, FD_P2_Status, FD_P2_Startup, FD_P2_Active, FD_P2_Recovery,
@@ -284,8 +282,7 @@ extern BITMAP *spr_input_0, *spr_input_1, *spr_input_2, *spr_input_3, *spr_input
         ed_mode2_on, *ed_mode1_off, *ed_mode2_off, *bt_reset_input, *bt_up_1, *bt_up_2, *bt_up_3, *bt_down_1, *bt_down_2
         , *bt_down_3, *bt_left_1, *bt_left_2, *bt_left_3, *bt_right_1, *bt_right_2, *bt_right_3, *bt_1, *bt_2, *bt_3, *
         bt_ss_1, *bt_ss_2, *bt_ss_3, *P1_Sombra, *P2_Sombra, *P1_Sombra_Aux, *P2_Sombra_Aux, *P1_energy_flip, *
-        P1_energy_red_flip, *ED_Spr, *ED_Mini, *P1_Spr_Aux, *P2_Spr_Aux, *ED_Spr_Aux, *HitSparkspr, *HitSpark_Aux, *
-        p1_palette, *p2_palette;
+        P1_energy_red_flip, *ED_Spr, *ED_Mini, *P1_Spr_Aux, *P2_Spr_Aux, *ED_Spr_Aux, *HitSparkspr, *HitSpark_Aux;
 extern MIDI *bgm_versus_mode, *bgm_apresentacao;
 extern int NumPersonagensEscolhidos, SelectCharTimerAnim, ModoMapaTimerAnim, Estagio_Atual, MapPosX, MapPosY, MapCenterX
         , MapCenterY;

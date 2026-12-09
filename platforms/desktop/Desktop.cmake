@@ -39,13 +39,9 @@ macro(hamoopi_desktop_sdl_audio)
         set(SDL_WAYLAND ON CACHE BOOL "" FORCE)
 endmacro()
 
-macro(hamoopi_desktop_frameworks)
-if(WIN32)
-    target_compile_definitions(HAMOOPI PRIVATE SDL_MAIN_HANDLED)
-endif()
-
+function(hamoopi_macos_frameworks target)
 if(APPLE)
-    target_link_libraries(HAMOOPI
+    target_link_libraries(${target}
             "-framework CoreFoundation"
             "-framework Foundation"
             "-framework Cocoa"
@@ -62,7 +58,7 @@ if(APPLE)
             "-framework AppKit"
     )
 endif()
-endmacro()
+endfunction()
 
 macro(hamoopi_steamdeck_link)
         target_link_libraries(HAMOOPI

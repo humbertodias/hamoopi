@@ -2,6 +2,17 @@
 #include "build_version.h"
 #include "game/sdl/platform_host.h"
 
+static BITMAP *menu_cache = NULL;
+static int cached_menu_op = -1;
+static char cached_idioma[8] = "";
+
+void clear_presentation_cache(void) {
+    destroy_bitmap(menu_cache);
+    menu_cache = NULL;
+    cached_menu_op = -1;
+    cached_idioma[0] = '\0';
+}
+
 void GameLoop_ApresentacaoMode() {
     if (timermenus == 0) {
         play_midi(bgm_apresentacao, 1);
@@ -65,9 +76,6 @@ void GameLoop_ApresentacaoMode() {
     strcpy(ChoiceBG, "");
     /* Composite glyphs over the menu background when rebuilding the cache,
      * so the antialiased edges use the actual background colors. */
-    static BITMAP *menu_cache = NULL;
-    static int cached_menu_op = -1;
-    static char cached_idioma[8] = "";
     if (!menu_cache) {
         menu_cache = create_bitmap(GAME_BASE_WIDTH, GAME_BASE_HEIGHT);
         cached_menu_op = -1;

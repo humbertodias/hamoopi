@@ -136,6 +136,92 @@ jobs:
           path: HAMOOPI-${{ matrix.platform_name }}-${{ env.CMAKE_BUILD_TYPE }}.zip
           retention-days: 30
 
+  build-libretro:
+    name: Build libretro on ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CMAKE_BUILD_TYPE: ${{ github.event.inputs.build_type || 'Release' }}
+      PACKAGE_NAME: HAMOOPI-libretro-${{ matrix.platform }}-${{ github.event.inputs.build_type || 'Release' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+            extension: so
+          - os: macos-latest
+            platform: macos-arm64
+            extension: dylib
+          - os: windows-latest
+            platform: windows-x64
+            extension: dll
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Ubuntu dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxinerama-dev libxi-dev libxss-dev libxrender-dev libxtst-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            bzip2
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install bzip2
+
+      - name: Prepare portable font assets
+        shell: bash
+        working-directory: data/system
+        run: |
+          for size in 10 12 19 20 30 debug; do
+            rm "font_${size}.ttf"
+            cp arial.ttf "font_${size}.ttf"
+          done
+
+      - name: Build and test libretro
+        shell: bash
+        run: |
+          generator=()
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            generator=(-G "MinGW Makefiles")
+          fi
+          cmake -S . -B build-libretro "${generator[@]}" \
+            -DHAMOOPI_LIBRETRO=ON -DCMAKE_BUILD_TYPE="$CMAKE_BUILD_TYPE" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build build-libretro --config "$CMAKE_BUILD_TYPE" \
+            --target HAMOOPI_LIBRETRO_TEST --parallel 2
+          ctest --test-dir build-libretro -C "$CMAKE_BUILD_TYPE" -R '^libretro_smoke$' --output-on-failure
+
+      - name: Package libretro core and assets
+        shell: bash
+        env:
+          CORE_EXT: ${{ matrix.extension }}
+        run: |
+          cmake --install build-libretro --config "$CMAKE_BUILD_TYPE" \
+            --component HAMOOPI_Libretro --prefix dist-libretro
+          test -s "dist-libretro/cores/hamoopi_libretro.$CORE_EXT"
+          test -s dist-libretro/info/hamoopi_libretro.info
+          test -s dist-libretro/system/hamoopi/SETUP.lua
+          test -s dist-libretro/system/hamoopi/data/catalog.lua
+          cp LICENSE dist-libretro/
+          cd dist-libretro
+          cmake -E tar cf "../$PACKAGE_NAME.zip" --format=zip cores info system LICENSE
+
+      - name: Upload artifact zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.PACKAGE_NAME }}
+          path: ${{ env.PACKAGE_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
   build-switch:
     name: Build on switch
     runs-on: ubuntu-latest
@@ -289,7 +375,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build, build-switch, build-genesis, build-snes, build-neogeo, build-ps4, build-ps5]
+    needs: [build, build-libretro, build-switch, build-genesis, build-snes, build-neogeo, build-ps4, build-ps5]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:

@@ -5,6 +5,35 @@
 #include "game/combat.h"
 #include "presentation/match_display.h"
 
+static BITMAP *hud_names = NULL;
+static int p1_sh_key = -1;
+static int p1_sh_flip = -2;
+static int p2_sh_key = -1;
+static int p2_sh_flip = -2;
+static int p1_flip_cache = -1;
+static int p2_flip_cache = -1;
+static int fb1_flip_cache = -1;
+static int fb2_flip_cache = -1;
+static BITMAP *spark_src_cache = NULL;
+static char cached_n1[50] = "";
+static char cached_n2[50] = "";
+
+void clear_gameplay_cache(void) {
+    destroy_bitmap(hud_names);
+    hud_names = NULL;
+    p1_sh_key = -1;
+    p1_sh_flip = -2;
+    p2_sh_key = -1;
+    p2_sh_flip = -2;
+    p1_flip_cache = -1;
+    p2_flip_cache = -1;
+    fb1_flip_cache = -1;
+    fb2_flip_cache = -1;
+    spark_src_cache = NULL;
+    cached_n1[0] = '\0';
+    cached_n2[0] = '\0';
+}
+
 void gameplay_release_hud_alias(void) {
     if (!Present_HudAliased || !LayerHUDa) {
         return;
@@ -40,11 +69,13 @@ static void gameplay_intro_visuals(void) {
         //P1 miniatura da foto ingame
         char P1_1s[80] = "";
         sprintf(P1_1s, "data/chars/%s/000_01.png", P[1].Name);
+        destroy_bitmap(P1_1);
         P1_1 = load_bitmap(P1_1s, NULL);
         if (!P1_1) { P1_1 = load_bitmap("data/system/000_01.png", NULL); }
         //P2 miniatura da foto ingame
         char P2_1s[80] = "";
         sprintf(P2_1s, "data/chars/%s/000_01.png", P[2].Name);
+        destroy_bitmap(P2_1);
         P2_1 = load_bitmap(P2_1s, NULL);
         if (!P2_1) { P2_1 = load_bitmap("data/system/000_01.png", NULL); }
         if (P2_1_flip && P2_1) {
@@ -351,10 +382,6 @@ static void gameplay_frame_world(void) {
     if (op_desenhar_sombras == 1 && P[1].Spr && P[2].Spr) {
         const int magenta = makecol(255, 0, 255);
         const int black = makecol(0, 0, 0);
-        static int p1_sh_key = -1;
-        static int p1_sh_flip = -2;
-        static int p2_sh_key = -1;
-        static int p2_sh_flip = -2;
         const int flip1 = (P[1].Lado == -1);
         /* P2's shadow bitmap follows P1's side, same as the previous branch. */
         const int flip2 = (P[1].Lado == 1);
@@ -428,10 +455,6 @@ static void gameplay_frame_world(void) {
         solid_mode();
     }
 
-    static int p1_flip_cache = -1;
-    static int p2_flip_cache = -1;
-    static int fb1_flip_cache = -1;
-    static int fb2_flip_cache = -1;
 
     for (int indp = 0; indp <= 1; indp++) {
         /* <P2> desenhado no bufferx (ou na lista GPU) */
@@ -618,7 +641,6 @@ static void gameplay_frame_world(void) {
             if (HitSpark[ind].Type == 994 && HitSpark[ind].IndexAnim == 4) { HitSpark_Aux = spr994_04; }
             if (HitSpark[ind].Type == 994 && HitSpark[ind].IndexAnim == 5) { HitSpark_Aux = spr994_05; }
 
-            static BITMAP *spark_src_cache = NULL;
             if (HitSpark_Aux && HitSparkspr && spark_src_cache != HitSpark_Aux) {
                 clear_to_color(HitSparkspr, makecol(255, 0, 255));
                 stretch_blit(HitSpark_Aux, HitSparkspr, 0, 0, HitSpark_Aux->w, HitSpark_Aux->h, 0, 0,
@@ -1117,9 +1139,6 @@ static void gameplay_frame_overlay(void) {
 
     //Nomes dos Personagens ingame — baked until the display name changes
     {
-        static BITMAP *hud_names = NULL;
-        static char cached_n1[50] = "";
-        static char cached_n2[50] = "";
         if (!hud_names) {
             hud_names = create_bitmap(640, 32);
         }

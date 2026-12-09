@@ -102,6 +102,7 @@ void GameLoop_EditMode() {
         ED_inicializar();
         char ED_Caminho[99];
         sprintf(ED_Caminho, "data/chars/%s/000_01.png", P[1].Name);
+        destroy_bitmap(ED_Mini);
         ED_Mini = load_bitmap(ED_Caminho, NULL);
         if (!ED_Mini) { ED_Mini = load_bitmap("data/system/000_01.png", NULL); }
     }
@@ -968,19 +969,19 @@ void GameLoop_EditMode() {
 
         //if (Edtimer-ED_StartFrame==0) { //Atualiza o sprite SOMENTE no primeiro frame de animacao
         clear(ED_Spr);
-        ED_Spr_Aux = load_bitmap(txt2, NULL);
-        if (!ED_Spr_Aux) { ED_Spr_Aux = char_generic; } //se falhar o carregamento, usar imagem generica
+        BITMAP *loaded_sprite = load_bitmap(txt2, NULL);
+        BITMAP *source = loaded_sprite ? loaded_sprite : char_generic;
         if (ED_Tipo == 1) {
-            ED_Spr->w = ED_Spr_Aux->w * 2;
-            ED_Spr->h = ED_Spr_Aux->h * 2;
-            stretch_blit(ED_Spr_Aux, ED_Spr, 0, 0, ED_Spr_Aux->w, ED_Spr_Aux->h, 0, 0, ED_Spr->w, ED_Spr->h);
+            ED_Spr->w = source->w * 2;
+            ED_Spr->h = source->h * 2;
+            stretch_blit(source, ED_Spr, 0, 0, source->w, source->h, 0, 0, ED_Spr->w, ED_Spr->h);
         }
         if (ED_Tipo == 2) {
-            ED_Spr->w = ED_Spr_Aux->w;
-            ED_Spr->h = ED_Spr_Aux->h;
-            blit(ED_Spr_Aux, ED_Spr, 0, 0, 0, 0, ED_Spr_Aux->w, ED_Spr_Aux->h);
+            ED_Spr->w = source->w;
+            ED_Spr->h = source->h;
+            blit(source, ED_Spr, 0, 0, 0, 0, source->w, source->h);
         }
-        destroy_bitmap(ED_Spr_Aux);
+        destroy_bitmap(loaded_sprite);
         ED_Altura = ED_Spr->h;
         ED_Largura = ED_Spr->w;
         if (ED_State == 100) {
@@ -2245,6 +2246,7 @@ void GameLoop_EditMode() {
         ED_inicializar();
         char ED_Caminho[99];
         sprintf(ED_Caminho, "data/chars/%s/000_01.png", P[1].Name);
+        destroy_bitmap(ED_Mini);
         ED_Mini = load_bitmap(ED_Caminho, NULL);
         if (!ED_Mini) { ED_Mini = load_bitmap("data/system/000_01.png", NULL); }
     }

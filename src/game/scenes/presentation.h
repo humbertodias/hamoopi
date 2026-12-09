@@ -4,3 +4,4 @@
 #include "game/globals.h"
 
 void GameLoop_ApresentacaoMode() ;
+void clear_presentation_cache(void);

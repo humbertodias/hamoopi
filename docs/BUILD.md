@@ -1,6 +1,6 @@
 # Build
 
-Run these commands from the repository root with Docker running.
+Run these commands from the repository root. The rows with a build image use Docker.
 
 | Platform | Command | Main output | Build image |
 | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ Run these commands from the repository root with Docker running.
 | Mega Drive / Genesis | `make -C platforms/genesis compile` | `platforms/genesis/out/rom.bin` | [Dockerfile.genesis](../platforms/genesis/Dockerfile.genesis) |
 | Super Nintendo | `make -C platforms/snes compile` | `platforms/snes/out/HAMOOPI.sfc` | [Dockerfile.snes](../platforms/snes/Dockerfile.snes) |
 | Neo Geo | `make -C platforms/neogeo compile` | `platforms/neogeo/out/HAMOOPI.neo` | [Dockerfile.neogeo](../platforms/neogeo/Dockerfile.neogeo) |
+| RetroArch | `make -C platforms/libretro` | `platforms/libretro/out/` | Native CMake build |
 
 Each platform document describes how to run the build and what a tagged release contains.
 

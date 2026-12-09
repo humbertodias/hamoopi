@@ -33,6 +33,7 @@
 *******************************************************************************/
 
 #include "game/sdl/platform_compat.h"
+#include "game/game_loop.h"
 #include "game/constants.h"
 #include "game/match_config.h"
 #include "game/catalog.h"
@@ -42,6 +43,7 @@
 #include "game/globals.h"
 #include "game/input.h"
 #include "game/collision.h"
+#include "game/combat.h"
 #include "game/player.h"
 #include "game/editor.h"
 #include "game/scenes/intro.h"
@@ -549,8 +551,6 @@ BITMAP *P2_Spr_Aux = NULL;
 BITMAP *ED_Spr_Aux = NULL;
 BITMAP *HitSparkspr = NULL;
 BITMAP *HitSpark_Aux = NULL;
-BITMAP *p1_palette = NULL;
-BITMAP *p2_palette = NULL;
 
 //musicas e efeitos
 SAMPLE *intro = NULL;
@@ -594,7 +594,6 @@ BITMAP *P1_1 = NULL;
 BITMAP *P2_1 = NULL;
 BITMAP *P2_1_flip = NULL;
 BITMAP *AnimTrans[30];
-BITMAP *MINIspr[9];
 BITMAP *MINIsprDisplay[9];
 BITMAP *MINIsprDisplayArcadeMode[9];
 BITMAP *P1BIGDisplay;
@@ -613,125 +612,102 @@ char bg_choice[80] = "";
 // GAME LOOP FUNCTIONS -------------------------------------------------------
 ///////////////////////////////////////////////////////////////////////////////
 
-void dispose_game_elements() {
-    destroy_bitmap(donation);
-    for (int ind = 0; ind <= 500; ind++) {
-        destroy_bitmap(P[1].SprAtlas[ind]);
-        destroy_bitmap(P[2].SprAtlas[ind]);
+static void dispose_game_elements(void) {
+    gameplay_release_hud_alias();
+    clear_gameplay_cache();
+    clear_presentation_cache();
+    clear_char_select_cache();
+    clear_stage_select_cache();
+    clear_versus_cache();
+    clear_options_cache();
+
+    BITMAP **bitmaps[] = {
+        &P1BIGDisplay, &P2BIGDisplay, &P2BIGDisplayInv, &P1BIGDisplay2x, &P2BIGDisplay2x,
+        &spr991_00, &spr991_01, &spr991_02, &spr991_03, &spr991_04, &spr991_05, &spr992_00,
+        &spr992_01, &spr992_02, &spr992_03, &spr992_04, &spr992_05, &spr993_00, &spr993_01,
+        &spr993_02, &spr993_03, &spr993_04, &spr993_05, &spr994_00, &spr994_01, &spr994_02,
+        &spr994_03, &spr994_04, &spr994_05, &spr_input_0, &spr_input_1, &spr_input_2,
+        &spr_input_3, &spr_input_4, &spr_input_5, &spr_input_6, &spr_input_7, &spr_input_8,
+        &spr_input_9, &spr_input_10, &spr_input_11, &spr_input_12, &spr_input_13, &spr_input_14,
+        &spr_input_15, &spr_input_16, &spr_input_17, &spr_bg_bar, &spr_energy_bar,
+        &spr_energy_bar_full, &spr_energy_red_bar, &spr_energy_red_bar_full, &spr_bg_bar_sp,
+        &spr_bg_bar_sp_flip, &spr_bg_energy_bar_sp, &GAME_logo, &flag_BR, &sel_mark_p1,
+        &sel_mark_p2, &flag_US, &SELECT_CHARS, &VS_SCREEN, &vs_icon, &SELECT_BG, &donation,
+        &spr_p1_cursor, &spr_p2_cursor, &spr_cursor_historia, &spr_cursor_vazio, &spr_ponteiro,
+        &spr_menu_icon, &GAME_intro, &GAME_options, &char_generic, &char_generic2x,
+        &spr_mold_results, &spr_result_perfect, &spr_result_win, &spr_splash_round1,
+        &spr_splash_round2, &spr_splash_round3, &spr_splash_round4, &spr_splash_round5,
+        &spr_splash_fight, &spr_splash_youwin, &spr_splash_p1win, &spr_splash_p2win,
+        &spr_splash_youlose, &spr_splash_ko, &spr_splash_perfect, &spr_splash_draw,
+        &spr_splash_time_over, &edit_bt_blue, &edit_bt_red, &edit_bt_null, &edit_bt_null0,
+        &edit_prevst, &edit_nextst, &edit_prevchar, &edit_nextchar, &edit_firstchar,
+        &edit_lastchar, &spr_nao_implementado, &edit_playback, &edit_pause, &edit_bt_FrameTime,
+        &edit_bt_plus, &edit_bt_minus, &mouse, &mouse2, &save_file, &bt_pivot, &spr000_00,
+        &spr000_01, &bt_joystick, &ed_mode1_on, &ed_mode2_on, &ed_mode1_off, &ed_mode2_off,
+        &bt_reset_input, &bt_up_1, &bt_up_2, &bt_up_3, &bt_down_1, &bt_down_2, &bt_down_3,
+        &bt_left_1, &bt_left_2, &bt_left_3, &bt_right_1, &bt_right_2, &bt_right_3, &bt_1, &bt_2,
+        &bt_3, &bt_ss_1, &bt_ss_2, &bt_ss_3, &P1_Sombra, &P2_Sombra, &P1_Sombra_Aux,
+        &P2_Sombra_Aux, &P1_energy_flip, &P1_energy_red_flip, &ED_Spr, &ED_Mini, &P1_Spr_Aux,
+        &P2_Spr_Aux, &ED_Spr_Aux, &HitSparkspr, &bg_test,
+        &bg_test_2x, &bufferx, &LayerHUD, &LayerHUDa, &LayerHUDb, &P1_1, &P2_1, &P2_1_flip,
+    };
+    FONT **fonts[] = {
+        &font_debug, &font_10, &font_19, &font_20, &font_30,
+    };
+    SAMPLE **samples[] = {
+        &intro, &round1, &round2, &round3, &fight, &ko, &perfect, &back, &choice, &confirm,
+        &cursor, &attacklvl1, &attacklvl2, &attacklvl3, &hitlvl1, &hitlvl2, &hitlvl3,
+    };
+    MIDI **music[] = {
+        &bgm_apresentacao, &bgm_continue, &bgm_select_screen, &bgm_versus_mode,
+    };
+
+    for (size_t i = 0; i < sizeof(bitmaps) / sizeof(bitmaps[0]); i++) {
+        destroy_bitmap(*bitmaps[i]);
+        *bitmaps[i] = NULL;
     }
-    for (int ind = 0; ind < 10; ind++) { destroy_bitmap(spr_num[ind]); }
-    for (int ind = 0; ind < 30; ind++) { destroy_bitmap(AnimTrans[ind]); }
-    destroy_bitmap(LayerHUD);
-    destroy_bitmap(LayerHUDa);
-    destroy_bitmap(LayerHUDb);
-    destroy_bitmap(ed_mode1_on);
-    destroy_bitmap(ed_mode2_on);
-    destroy_bitmap(ed_mode1_off);
-    destroy_bitmap(ed_mode2_off);
-    destroy_bitmap(edit_prevchar);
-    destroy_bitmap(edit_nextchar);
-    destroy_bitmap(edit_firstchar);
-    destroy_bitmap(edit_lastchar);
-    destroy_bitmap(spr_nao_implementado);
-    destroy_bitmap(bt_reset_input);
-    destroy_bitmap(mouse);
-    destroy_bitmap(mouse2);
-    destroy_bitmap(spr_input_0);
-    destroy_bitmap(spr_input_1);
-    destroy_bitmap(spr_input_2);
-    destroy_bitmap(spr_input_3);
-    destroy_bitmap(spr_input_4);
-    destroy_bitmap(spr_input_5);
-    destroy_bitmap(spr_input_6);
-    destroy_bitmap(spr_input_7);
-    destroy_bitmap(spr_input_8);
-    destroy_bitmap(spr_input_9);
-    destroy_bitmap(spr_input_10);
-    destroy_bitmap(spr_input_11);
-    destroy_bitmap(spr_input_12);
-    destroy_bitmap(spr_input_13);
-    destroy_bitmap(spr_input_14);
-    destroy_bitmap(spr_input_15);
-    destroy_bitmap(spr_input_16);
-    destroy_bitmap(spr_input_17);
-    destroy_bitmap(bufferx);
-    destroy_bitmap(bt_joystick);
-    destroy_bitmap(bt_up_1);
-    destroy_bitmap(bt_up_2);
-    destroy_bitmap(bt_up_3);
-    destroy_bitmap(bt_down_1);
-    destroy_bitmap(bt_down_2);
-    destroy_bitmap(bt_down_3);
-    destroy_bitmap(bt_left_1);
-    destroy_bitmap(bt_left_2);
-    destroy_bitmap(bt_left_3);
-    destroy_bitmap(bt_right_1);
-    destroy_bitmap(bt_right_2);
-    destroy_bitmap(bt_right_3);
-    destroy_bitmap(bt_1);
-    destroy_bitmap(bt_2);
-    destroy_bitmap(bt_3);
-    destroy_bitmap(bt_ss_1);
-    destroy_bitmap(bt_ss_2);
-    destroy_bitmap(bt_ss_3);
-    destroy_bitmap(P[1].Spr);
-    destroy_bitmap(P[2].Spr);
-    destroy_bitmap(ED_Spr);
-    destroy_bitmap(Fireball[1].Spr);
-    destroy_bitmap(Fireball[2].Spr);
-    //destroy_bitmap(P1_Spr_Aux); destroy_bitmap(P2_Spr_Aux); destroy_bitmap(ED_Spr_Aux); //desativado, pois sao destruidos durante o loop de jogo
-    destroy_bitmap(P1_1);
-    destroy_bitmap(P2_1);
-    for (int ind = 0; ind < MAX_CHARS; ind++) { destroy_bitmap(MINIsprDisplay[ind]); }
-    for (int ind = 0; ind < MAX_CHARS; ind++) { destroy_bitmap(MINIsprDisplayArcadeMode[ind]); }
-    destroy_bitmap(P1BIGDisplay);
-    destroy_bitmap(P2BIGDisplay);
-    destroy_bitmap(P2BIGDisplayInv);
-    destroy_bitmap(P1BIGDisplay2x);
-    destroy_bitmap(P2BIGDisplay2x);
-    destroy_bitmap(P2_1_flip);
-    destroy_bitmap(spr_energy_bar);
-    destroy_bitmap(spr_energy_bar_full);
-    destroy_bitmap(P1_energy_flip);
-    destroy_bitmap(P1_energy_red_flip);
-    destroy_bitmap(spr_bg_bar_sp_flip);
-    destroy_bitmap(char_generic);
-    destroy_bitmap(char_generic2x);
-    destroy_bitmap(spr_mold_results);
-    destroy_bitmap(spr_result_perfect);
-    destroy_bitmap(spr_result_win);
-    destroy_bitmap(spr_splash_draw);
-    destroy_bitmap(spr_splash_fight);
-    destroy_bitmap(spr_splash_ko);
-    destroy_bitmap(spr_splash_perfect);
-    destroy_bitmap(spr_splash_round1);
-    destroy_bitmap(spr_splash_round2);
-    destroy_bitmap(spr_splash_round3);
-    destroy_bitmap(spr_splash_round4);
-    destroy_bitmap(spr_splash_round5);
-    destroy_bitmap(spr_splash_youlose);
-    destroy_bitmap(spr_splash_youwin);
-    destroy_sample(round1);
-    destroy_sample(round2);
-    destroy_sample(round3);
-    destroy_sample(fight);
-    destroy_sample(ko);
-    destroy_sample(perfect);
-    destroy_sample(intro);
-    destroy_sample(back);
-    destroy_sample(choice);
-    destroy_sample(confirm);
-    destroy_sample(cursor);
-    destroy_sample(attacklvl1);
-    destroy_sample(attacklvl2);
-    destroy_sample(attacklvl3);
-    destroy_sample(hitlvl1);
-    destroy_sample(hitlvl2);
-    destroy_sample(hitlvl3);
-    destroy_midi(bgm_apresentacao);
-    destroy_midi(bgm_continue);
-    destroy_midi(bgm_select_screen);
-    destroy_midi(bgm_versus_mode);
+    for (size_t i = 0; i < sizeof(fonts) / sizeof(fonts[0]); i++) {
+        destroy_font(*fonts[i]);
+        *fonts[i] = NULL;
+    }
+    for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
+        destroy_sample(*samples[i]);
+        *samples[i] = NULL;
+    }
+    for (size_t i = 0; i < sizeof(music) / sizeof(music[0]); i++) {
+        destroy_midi(*music[i]);
+        *music[i] = NULL;
+    }
+
+    BITMAP **bitmap_arrays[] = {spr_num, AnimTrans, AnimIntro, MINIsprDisplay,
+                                MINIsprDisplayArcadeMode, bg_hamoopi};
+    const size_t array_sizes[] = {
+        sizeof(spr_num) / sizeof(*spr_num),
+        sizeof(AnimTrans) / sizeof(*AnimTrans),
+        sizeof(AnimIntro) / sizeof(*AnimIntro),
+        sizeof(MINIsprDisplay) / sizeof(*MINIsprDisplay),
+        sizeof(MINIsprDisplayArcadeMode) / sizeof(*MINIsprDisplayArcadeMode),
+        sizeof(bg_hamoopi) / sizeof(*bg_hamoopi)
+    };
+    for (size_t i = 0; i < sizeof(bitmap_arrays) / sizeof(bitmap_arrays[0]); i++) {
+        for (size_t frame = 0; frame < array_sizes[i]; frame++) {
+            destroy_bitmap(bitmap_arrays[i][frame]);
+            bitmap_arrays[i][frame] = NULL;
+        }
+    }
+
+    for (int player = 1; player <= 2; player++) {
+        for (int frame = 0; frame < MAX_SPRITE_ATLAS; frame++) {
+            destroy_bitmap(P[player].SprAtlas[frame]);
+        }
+        destroy_bitmap(P[player].Spr);
+        destroy_bitmap(Fireball[player].Spr);
+    }
+    memset(P, 0, sizeof(P));
+    memset(Fireball, 0, sizeof(Fireball));
+    memset(HitSpark, 0, sizeof(HitSpark));
+    HitSpark_Aux = NULL;
+    desktop_catalog_clear();
     clear_keybuf();
 }
 ///////////////////////////////////////////////////////////////////////////////
@@ -741,9 +717,11 @@ void dispose_game_elements() {
 /**
  * Initialize Allegro/SDL subsystems
  */
-void initialize_allegro_subsystems() {
+static int initialize_allegro_subsystems(void) {
     set_uformat(U_UTF8); //permite usar acentuação no jogo (diacríticos)
-    allegro_init();
+    if (allegro_init() < 0) {
+        return 0;
+    }
     install_timer();
     install_keyboard();
     install_mouse();
@@ -751,6 +729,7 @@ void initialize_allegro_subsystems() {
     install_sound(DIGI_AUTODETECT, MIDI_AUTODETECT, NULL);
     // Timer callback no longer needed - using SDL3 frame timing
     set_close_button_callback(sair_allegro);
+    return 1;
 }
 
 /**
@@ -917,14 +896,8 @@ int create_render_buffers() {
     CREATE_BITMAP_CHECKED(P2_Spr_Aux, SPRITE_SIZE, SPRITE_SIZE);
     CREATE_BITMAP_CHECKED(ED_Spr_Aux, SPRITE_SIZE, SPRITE_SIZE);
     CREATE_BITMAP_CHECKED(HitSparkspr, 260, 260);
-    CREATE_BITMAP_CHECKED(HitSpark_Aux, 130, 130);
-    CREATE_BITMAP_CHECKED(p1_palette, 32, 10);
-    CREATE_BITMAP_CHECKED(p2_palette, 32, 10);
     
     clear_to_color(HitSparkspr, COLOR_TRANSPARENT);
-    clear_to_color(HitSpark_Aux, COLOR_TRANSPARENT);
-    clear_to_color(p1_palette, COLOR_TRANSPARENT);
-    clear_to_color(p2_palette, COLOR_TRANSPARENT);
     
     return 0;
 }
@@ -1248,8 +1221,6 @@ int load_system_bitmaps() {
     //BITMAP *spr995_04            = load_bitmap("data/system/995_04.png", NULL);               if (!spr995_04)            { HamoopiError=1; }
     //BITMAP *spr995_05            = load_bitmap("data/system/995_05.png", NULL);               if (!spr995_05)            { HamoopiError=1; }
 
-    MINIspr[0] = load_bitmap("data/system/000_01.png", NULL);
-    if (!MINIspr[0]) { HamoopiError = 1; }
 
     // Display error message if resources failed to load
     if (HamoopiError == 1) {
@@ -1396,11 +1367,6 @@ void load_audio_resources() {
  * @return 0 on success, -1 on error
  */
 int initialize_character_and_stage_lists() {
-    // Create miniature display bitmaps
-    for (int i = 1; i <= MAX_STAGES; i++) {
-        CREATE_BITMAP_CHECKED(MINIspr[i], MINI_SPRITE_SIZE, MINI_SPRITE_SIZE);
-    }
-
     for (int i = 0; i <= MAX_STAGES; i++) {
         CREATE_BITMAP_CHECKED(MINIsprDisplay[i], DISPLAY_SPRITE_SIZE, DISPLAY_SPRITE_SIZE);
         CREATE_BITMAP_CHECKED(MINIsprDisplayArcadeMode[i], DISPLAY_SPRITE_SIZE, DISPLAY_SPRITE_SIZE);
@@ -1447,11 +1413,11 @@ int initialize_character_and_stage_lists() {
     //Carrega Miniaturas - SELECT CHARS
     for (int ind = 1; ind <= MAX_CHARACTERS; ind++) {
         if (Qtde_Personagens_Instalados >= ind && is_valid_character_name(Lista_de_Personagens_Instalados[ind])) {
-            MINIspr[ind] = load_character_sprite(Lista_de_Personagens_Instalados[ind], "000_01.png");
-            if (MINIspr[ind]) {
-                stretch_blit(MINIspr[ind], MINIsprDisplay[ind], 0, 0, MINIspr[ind]->w, MINIspr[ind]->h, 0, 0,
+            BITMAP *mini = load_character_sprite(Lista_de_Personagens_Instalados[ind], "000_01.png");
+            if (mini) {
+                stretch_blit(mini, MINIsprDisplay[ind], 0, 0, mini->w, mini->h, 0, 0,
                              MINIsprDisplay[1]->w, MINIsprDisplay[1]->h);
-                destroy_bitmap(MINIspr[ind]);
+                destroy_bitmap(mini);
             }
         }
     }
@@ -1459,11 +1425,11 @@ int initialize_character_and_stage_lists() {
     //miniaturas do arcade mode
     for (int ind = 1; ind <= MAX_STAGES; ind++) {
         if (Qtde_Personagens_Instalados >= ind && is_valid_character_name(Lista_de_Personagens_ArcadeMode[ind])) {
-            MINIspr[ind] = load_character_sprite(Lista_de_Personagens_ArcadeMode[ind], "000_01.png");
-            if (MINIspr[ind]) {
-                stretch_blit(MINIspr[ind], MINIsprDisplayArcadeMode[ind], 0, 0, MINIspr[ind]->w, MINIspr[ind]->h, 0, 0,
+            BITMAP *mini = load_character_sprite(Lista_de_Personagens_ArcadeMode[ind], "000_01.png");
+            if (mini) {
+                stretch_blit(mini, MINIsprDisplayArcadeMode[ind], 0, 0, mini->w, mini->h, 0, 0,
                              MINIsprDisplay[1]->w, MINIsprDisplay[1]->h);
-                destroy_bitmap(MINIspr[ind]);
+                destroy_bitmap(mini);
             }
         }
     }
@@ -1480,8 +1446,10 @@ int initialize_character_and_stage_lists() {
 }
 
 
-int main() {
-    initialize_allegro_subsystems();
+int game_initialize(void) {
+    if (!initialize_allegro_subsystems()) {
+        return 1;
+    }
     load_fonts();
     
     if (load_configuration() != 0) {
@@ -1516,188 +1484,200 @@ int main() {
 
     load_audio_resources();
 
-    /////////////////////////////////////////////////////////////////////////////
-    // LOOP DE JOGO -------------------------------------------------------[**03]
-    /////////////////////////////////////////////////////////////////////////////
-
-    // Initialize frame timing for 60 FPS
-    frame_start_time = platform_get_ticks();
-
-    while (sair == 0 && platform_host_should_continue()) {
-        // Start of frame timing (only used when software FPS limit is active)
-        uint64_t frame_begin = platform_host_software_fps_limit() ? platform_get_ticks() : 0;
-        
-        check_keys_P1();
-        check_keys_P2(); //verifica teclas key_press, key_hold, key_released
-        
-        // Update frame-based timers using frame count instead of timer callback
-        frame_count++;
-        Segundos = ((frame_count / DEFAULT_FPS) - Minutos * SECONDS_PER_MINUTE) - Horas * 3600;
-        if (Segundos >= SECONDS_PER_MINUTE) {
-            Minutos++;
-            Segundos = 0;
-            if (Minutos >= SECONDS_PER_MINUTE) {
-                Horas++;
-                Minutos = 0;
-            }
-        }
-        if (timermenus < 15) { timermenus++; } //utilizado para melhor navegacao entre os menus
-        MeioDaTela = (P[1].x + P[2].x) / 2;
-        if (P[1].State == 300 || P[1].State == 310 || P[1].State == 320) { P[1].TempoPulo = P[1].TempoPulo + 1; }
-        if (P[2].State == 300 || P[2].State == 310 || P[2].State == 320) { P[2].TempoPulo = P[2].TempoPulo + 1; }
-        P[1].ticks_4slot = P[1].ticks_4slot + 1;
-        P[2].ticks_4slot = P[2].ticks_4slot + 1;
-        if (ModoFullscreen == 0 && key[KEY_ALT] && key[KEY_ENTER]) {
-            ModoFullscreen = 1;
-            set_gfx_mode(GFX_AUTODETECT_FULLSCREEN, WindowResX, WindowResY, GAME_BASE_WIDTH, GAME_BASE_HEIGHT);
-        }
-        if (ModoFullscreen == 1 && key[KEY_ALT] && key[KEY_ENTER]) {
-            ModoFullscreen = 0;
-            set_gfx_mode(GFX_AUTODETECT_WINDOWED, WindowResX, WindowResY, GAME_BASE_WIDTH, GAME_BASE_HEIGHT);
-        }
-        set_volume(op_sfx_volume, op_sound_volume); //volume //set_volume(int digi_volume, int midi_volume);
-
-        if (scene == SCENE_INTRO) {
-            GameLoop_IntroMode();
-        }
-
-        if (scene == SCENE_DONATION) {
-            GameLoop_DonationScreen();
-        }
-
-        if (scene == SCENE_PRESENTATION) {
-            GameLoop_ApresentacaoMode();
-        }
-
-        if (scene == SCENE_OPTIONS) {
-            GameLoop_OptionsMode();
-        }
-
-        if (scene == SCENE_SELECT_CHAR) {
-            GameLoop_SelectCharMode();
-        }
-
-        if (scene == SCENE_STAGE) {
-            GameLoop_ModoMapa();
-        }
-
-        if (scene == SCENE_VERSUS) {
-            GameLoop_TelaDeVersus();
-        }
-
-        if (scene == SCENE_GAMEPLAY) {
-            GameLoop_GamePlayMode();
-        }
-
-        if (scene == SCENE_EDIT) {
-            GameLoop_EditMode();
-        }
-
-        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-        // FINALIZACOES ------------------------------------------------------------------------------------------------------------------------------ [**10] //
-        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-        //efeito de Fade
-        if (FadeIN == 1) {
-            FadeOUT = 0;
-            FadeCtr += FadeVelocidade;
-            if (FadeCtr > 255) { FadeCtr = 255; }
-        }
-        if (FadeOUT == 1) {
-            FadeIN = 0;
-            FadeCtr -= FadeVelocidade;
-            if (FadeCtr < 0) { FadeCtr = 0; }
-        }
-        if (FadeCtr != 0) {
-            set_trans_blender(0, 0, 0, FadeCtr);
-            drawing_mode(DRAW_MODE_TRANS, 0, 0, 0);
-            int fx_w;
-            int fx_h;
-            fx_w = WindowResX;
-            fx_h = WindowResY;
-            if (fx_w == RES_320x240_WIDTH) {
-                fx_w = GAME_BASE_WIDTH;
-                fx_h = GAME_BASE_HEIGHT;
-            }
-            rectfill(bufferx, 0, 0, fx_w, fx_h, COLOR_BLACK);
-            if (CtrlAnimTrans[16] == 0) { rectfill(LayerHUDa, 0, 0, fx_w, fx_h, COLOR_BLACK); }
-            drawing_mode(DRAW_MODE_SOLID, 0, 0, 0);
-        } else {
-            set_trans_blender(0, 0, 0, 255);
-        }
-
-        //efeito animação de Introducao (AnimIntro)
-        if (scene == SCENE_PRESENTATION) {
-            if (AnimIntroTimer != -1) {
-                for (int ind = 0; ind < 16; ind++) {
-                    if (ind == floor(AnimIntroTimer)) {
-                        if (CtrlAnimIntro[ind] == 1) { draw_sprite(bufferx, AnimIntro[ind], 0, 120); }
-                    }
-                }
-            }
-            if (AnimIntroTimer >= 0) {
-                AnimIntroTimer += 0.35;
-                if (AnimIntroTimer >= 16) {
-                    AnimIntroTimer = 0;
-                }
-            }
-        }
-
-        //Efeito Animacao de Transicao (AnimTrans)
-        if (AnimTransTimer != -1) {
-            for (int ind = 0; ind <= 14; ind++) {
-                if (ind == floor(AnimTransTimer)) {
-                    if (CtrlAnimTrans[ind] == 1) {
-                        draw_sprite(bufferx, AnimTrans[ind], 0, 0); //bufferx, antes de entrar na tela de gameplay
-                    }
-                }
-            }
-        }
-        if (AnimTransTimer != -1) {
-            for (int ind = 14; ind <= 29; ind++) {
-                if (ind == floor(AnimTransTimer)) {
-                    if (CtrlAnimTrans[ind] == 1) {
-                        draw_sprite(LayerHUDa, AnimTrans[ind], 0, 0); //LayerHUD, ja dentro de gameplay
-                    }
-                }
-            }
-        }
-        if (AnimTransTimer >= 0) {
-            AnimTransTimer += 0.25;
-            if (AnimTransTimer >= 30) {
-                AnimTransTimer = -1;
-            }
-        }
-
-        //////////////////////////////
-        // Present logical frame (GPU scales to window)
-        //////////////////////////////
-        if (scene != SCENE_GAMEPLAY) {
-            present_bitmap(bufferx);
-        } else if (Present_UseGpuStage) {
-            present_stage(bg_test_2x, Present_Cam_x, Present_Cam_y, Present_Cam_w, Present_Cam_h,
-                          Present_GpuSprites, Present_GpuSpriteCount, LayerHUDa);
-        } else {
-            present_bitmap(LayerHUDa);
-        }
-        gameplay_release_hud_alias();
-
-        // Frame timing - maintain target FPS based on Ctrl_FPS
-        // Skip software limiter when the host already vsyncs (Switch).
-        if (platform_host_software_fps_limit()) {
-            uint64_t frame_end = platform_get_ticks();
-            uint64_t frame_time = frame_end - frame_begin;
-            uint64_t target_frame_time = (Ctrl_FPS > 0) ? (1000 / Ctrl_FPS) : 1000;
-            if (frame_time < target_frame_time) {
-                platform_rest((int)(target_frame_time - frame_time));
-            }
-        }
-
-        // Menus fully overwrite bufferx; LayerHUD/LayerHUDa are unused for present.
-        // Skip multi-MB clears every menu frame.
-    } //(while sair==0)
-
-    //limpa a memoria, destroi imagens e audios utilizados no jogo
-    dispose_game_elements();
+    game_restart();
     return 0;
-} //main()
+}
+
+void game_restart(void) {
+    stop_midi();
+    desktop_combat_leave();
+    zeraListaDeInputs();
+    memset(HitSpark, 0, sizeof(HitSpark));
+    HitSpark_Aux = NULL;
+    Qtde_HitBox = 0;
+    clear_to_color(bufferx, makecol(0, 0, 0));
+    ModoHistoria = 0;
+    NumPersonagensEscolhidos = 0;
+    SelectBGID = 1;
+    SelectCharTimerAnim = 0;
+    ChoiceBG[0] = '\0';
+    ChoiceP1[0] = '\0';
+    ChoiceP2[0] = '\0';
+    sair = 0;
+    scene = SCENE_INTRO;
+    IntroTimer = 0;
+    AnimIntroTimer = 0;
+    timermenus = -1;
+    menu_op = 1;
+    FadeCtr = 255;
+    FadeIN = 0;
+    FadeOUT = 1;
+    frame_start_time = platform_get_ticks();
+    frame_count = 0;
+    Horas = Minutos = Segundos = 0;
+}
+
+void game_run_frame(void) {
+    check_keys_P1();
+    check_keys_P2(); //verifica teclas key_press, key_hold, key_released
+
+    // Update frame-based timers using frame count instead of timer callback
+    frame_count++;
+    Segundos = ((frame_count / DEFAULT_FPS) - Minutos * SECONDS_PER_MINUTE) - Horas * 3600;
+    if (Segundos >= SECONDS_PER_MINUTE) {
+        Minutos++;
+        Segundos = 0;
+        if (Minutos >= SECONDS_PER_MINUTE) {
+            Horas++;
+            Minutos = 0;
+        }
+    }
+    if (timermenus < 15) { timermenus++; } //utilizado para melhor navegacao entre os menus
+    MeioDaTela = (P[1].x + P[2].x) / 2;
+    if (P[1].State == 300 || P[1].State == 310 || P[1].State == 320) { P[1].TempoPulo = P[1].TempoPulo + 1; }
+    if (P[2].State == 300 || P[2].State == 310 || P[2].State == 320) { P[2].TempoPulo = P[2].TempoPulo + 1; }
+    P[1].ticks_4slot = P[1].ticks_4slot + 1;
+    P[2].ticks_4slot = P[2].ticks_4slot + 1;
+    if (ModoFullscreen == 0 && key[KEY_ALT] && key[KEY_ENTER]) {
+        ModoFullscreen = 1;
+        set_gfx_mode(GFX_AUTODETECT_FULLSCREEN, WindowResX, WindowResY, GAME_BASE_WIDTH, GAME_BASE_HEIGHT);
+    }
+    if (ModoFullscreen == 1 && key[KEY_ALT] && key[KEY_ENTER]) {
+        ModoFullscreen = 0;
+        set_gfx_mode(GFX_AUTODETECT_WINDOWED, WindowResX, WindowResY, GAME_BASE_WIDTH, GAME_BASE_HEIGHT);
+    }
+    set_volume(op_sfx_volume, op_sound_volume); //volume //set_volume(int digi_volume, int midi_volume);
+
+    if (scene == SCENE_INTRO) {
+        GameLoop_IntroMode();
+    }
+
+    if (scene == SCENE_DONATION) {
+        GameLoop_DonationScreen();
+    }
+
+    if (scene == SCENE_PRESENTATION) {
+        GameLoop_ApresentacaoMode();
+    }
+
+    if (scene == SCENE_OPTIONS) {
+        GameLoop_OptionsMode();
+    }
+
+    if (scene == SCENE_SELECT_CHAR) {
+        GameLoop_SelectCharMode();
+    }
+
+    if (scene == SCENE_STAGE) {
+        GameLoop_ModoMapa();
+    }
+
+    if (scene == SCENE_VERSUS) {
+        GameLoop_TelaDeVersus();
+    }
+
+    if (scene == SCENE_GAMEPLAY) {
+        GameLoop_GamePlayMode();
+    }
+
+    if (scene == SCENE_EDIT) {
+        GameLoop_EditMode();
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // FINALIZACOES ------------------------------------------------------------------------------------------------------------------------------ [**10] //
+    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    //efeito de Fade
+    if (FadeIN == 1) {
+        FadeOUT = 0;
+        FadeCtr += FadeVelocidade;
+        if (FadeCtr > 255) { FadeCtr = 255; }
+    }
+    if (FadeOUT == 1) {
+        FadeIN = 0;
+        FadeCtr -= FadeVelocidade;
+        if (FadeCtr < 0) { FadeCtr = 0; }
+    }
+    if (FadeCtr != 0) {
+        set_trans_blender(0, 0, 0, FadeCtr);
+        drawing_mode(DRAW_MODE_TRANS, 0, 0, 0);
+        int fx_w;
+        int fx_h;
+        fx_w = WindowResX;
+        fx_h = WindowResY;
+        if (fx_w == RES_320x240_WIDTH) {
+            fx_w = GAME_BASE_WIDTH;
+            fx_h = GAME_BASE_HEIGHT;
+        }
+        rectfill(bufferx, 0, 0, fx_w, fx_h, COLOR_BLACK);
+        if (CtrlAnimTrans[16] == 0) { rectfill(LayerHUDa, 0, 0, fx_w, fx_h, COLOR_BLACK); }
+        drawing_mode(DRAW_MODE_SOLID, 0, 0, 0);
+    } else {
+        set_trans_blender(0, 0, 0, 255);
+    }
+
+    //efeito animação de Introducao (AnimIntro)
+    if (scene == SCENE_PRESENTATION) {
+        if (AnimIntroTimer != -1) {
+            for (int ind = 0; ind < 16; ind++) {
+                if (ind == floor(AnimIntroTimer)) {
+                    if (CtrlAnimIntro[ind] == 1) { draw_sprite(bufferx, AnimIntro[ind], 0, 120); }
+                }
+            }
+        }
+        if (AnimIntroTimer >= 0) {
+            AnimIntroTimer += 0.35;
+            if (AnimIntroTimer >= 16) {
+                AnimIntroTimer = 0;
+            }
+        }
+    }
+
+    //Efeito Animacao de Transicao (AnimTrans)
+    if (AnimTransTimer != -1) {
+        for (int ind = 0; ind <= 14; ind++) {
+            if (ind == floor(AnimTransTimer)) {
+                if (CtrlAnimTrans[ind] == 1) {
+                    draw_sprite(bufferx, AnimTrans[ind], 0, 0); //bufferx, antes de entrar na tela de gameplay
+                }
+            }
+        }
+    }
+    if (AnimTransTimer != -1) {
+        for (int ind = 14; ind <= 29; ind++) {
+            if (ind == floor(AnimTransTimer)) {
+                if (CtrlAnimTrans[ind] == 1) {
+                    draw_sprite(LayerHUDa, AnimTrans[ind], 0, 0); //LayerHUD, ja dentro de gameplay
+                }
+            }
+        }
+    }
+    if (AnimTransTimer >= 0) {
+        AnimTransTimer += 0.25;
+        if (AnimTransTimer >= 30) {
+            AnimTransTimer = -1;
+        }
+    }
+
+    //////////////////////////////
+    // Present logical frame (GPU scales to window)
+    //////////////////////////////
+    if (scene != SCENE_GAMEPLAY) {
+        present_bitmap(bufferx);
+    } else if (Present_UseGpuStage) {
+        present_stage(bg_test_2x, Present_Cam_x, Present_Cam_y, Present_Cam_w, Present_Cam_h,
+                      Present_GpuSprites, Present_GpuSpriteCount, LayerHUDa);
+    } else {
+        present_bitmap(LayerHUDa);
+    }
+    gameplay_release_hud_alias();
+}
+
+int game_should_quit(void) {
+    return sair != 0;
+}
+
+void game_shutdown(void) {
+    dispose_game_elements();
+}

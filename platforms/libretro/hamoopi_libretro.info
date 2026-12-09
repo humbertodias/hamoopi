@@ -1,0 +1,7 @@
+display_name = "Hamoopi"
+corename = "Hamoopi"
+categories = "Game"
+systemname = "Hamoopi"
+supports_no_game = "true"
+savestate = "false"
+cheats = "false"

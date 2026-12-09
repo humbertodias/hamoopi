@@ -4,3 +4,4 @@
 #include "game/globals.h"
 
 void GameLoop_OptionsMode();
+void clear_options_cache(void);
