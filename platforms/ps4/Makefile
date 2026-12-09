@@ -24,10 +24,11 @@ elf:
 		{ echo "Set OO_PS4_TOOLCHAIN to the OpenOrbis toolchain" >&2; exit 1; }
 	cmake -S "$(REPO)" -B "$(BUILD_DIR)" -G "Unix Makefiles" \
 		-DCMAKE_TOOLCHAIN_FILE="$(REPO)/platforms/ps4/ps4dev.cmake" \
-		-DCMAKE_BUILD_TYPE="$(CMAKE_BUILD_TYPE)" -DHAMOOPI_PS4=ON \
+		-DCMAKE_BUILD_TYPE="$(CMAKE_BUILD_TYPE)" -DHAMOOPI_PS4=ON -DHAMOOPI_LIBRETRO=ON \
 		-ULINKER_SUPPORTS_VERSION_SCRIPT -UHAVE_WL_VERSION_SCRIPT \
 		-ULINKER_SUPPORTS_WL_NO_UNDEFINED $(CMAKE_ARGS)
-	cmake --build "$(BUILD_DIR)" --target HAMOOPI --parallel $(JOBS)
+	cmake --build "$(BUILD_DIR)" --target HAMOOPI hamoopi_libretro --parallel $(JOBS)
+	cmake --install "$(BUILD_DIR)" --component HAMOOPI_Libretro --prefix "$(BUILD_DIR)/libretro"
 		test -s "$(BUILD_DIR)/HAMOOPI.elf"; \
 		python3 "$(ROOT)/patch-libc-init.py" "$(BUILD_DIR)/HAMOOPI.elf"
 

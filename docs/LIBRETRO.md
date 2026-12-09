@@ -1,8 +1,24 @@
 # Hamoopi no RetroArch
 
-O protótipo roda a versão desktop do Hamoopi como um core libretro. O frontend recebe vídeo de 640 × 480 a 60 Hz, áudio PCM estéreo a 44.100 Hz e os controles de duas portas RetroPad.
+O core libretro reutiliza a versão SDL3 do Hamoopi. O frontend recebe vídeo de 640 × 480 a 60 Hz, áudio PCM estéreo a 44.100 Hz e os controles de duas portas RetroPad.
 
 Nas releases do GitHub, os arquivos `HAMOOPI-libretro-*-Release.zip` trazem o core e os assets para Linux x64, macOS arm64 e Windows x64. Baixe o ZIP que corresponde ao seu RetroArch.
+
+## Consoles
+
+Os builds de Nintendo Switch, PlayStation 4 e PlayStation 5 também geram um core estático. Cada ZIP de console traz `cores/hamoopi_libretro.a` e os assets em `system/hamoopi/`.
+
+| Console | Comando | Pacote local |
+| --- | --- | --- |
+| Nintendo Switch | `make -C platforms/switch compile` | `build-switch/libretro/` |
+| PlayStation 4 | `make -C platforms/ps4 compile` | `build-ps4/libretro/` |
+| PlayStation 5 | `make -C platforms/ps5 compile` | `build-ps5/libretro/` |
+
+Para compilar apenas o core em um build já configurado com o toolchain do console e `-DHAMOOPI_LIBRETRO=ON`, use o alvo CMake `hamoopi_libretro`.
+
+O arquivo `.a` inclui o jogo, SDL3 e as demais bibliotecas compiladas no projeto. Vincule-o a um frontend compilado com o SDK do console, junto com as bibliotecas de sistema exigidas pelo SDK e pelo backend SDL3. No Switch, o RetroArch espera esse arquivo com o nome `libretro_libnx.a` no diretório de compilação. Copie também `system/hamoopi/` para o diretório de sistema do frontend. [Compilação do RetroArch para Switch](https://docs.libretro.com/development/retroarch/compilation/switch-libnx/)
+
+Os ports de Mega Drive, Super Nintendo e Neo Geo distribuem ROMs para seus respectivos cores de emulação.
 
 ## Build
 

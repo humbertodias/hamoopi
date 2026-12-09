@@ -11,9 +11,15 @@ RUN curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/downloa
 
 # Native application CRT, ELF converter and clean-room libc companion.
 # Same ProsperoStore revision as BennuGD64 docker/Dockerfile.ps5.
-RUN git init -q /tmp/ps5-native \
-    && git -C /tmp/ps5-native fetch --depth 1 https://github.com/darkxex/ProsperoStore.git 22d5a44a053b4dad4f3a5867fe39d262a80a1b8c \
-    && git -C /tmp/ps5-native checkout FETCH_HEAD -- tooling/native runtime/libc.prx.sha256 LICENSE \
+RUN revision=22d5a44a053b4dad4f3a5867fe39d262a80a1b8c \
+    && curl -fsSL --retry 3 --retry-max-time 120 --connect-timeout 15 --max-time 60 \
+        "https://codeload.github.com/darkxex/ProsperoStore/tar.gz/${revision}" \
+        -o /tmp/ps5-native.tar.gz \
+    && mkdir /tmp/ps5-native \
+    && tar -xzf /tmp/ps5-native.tar.gz --strip-components=1 -C /tmp/ps5-native \
+        "ProsperoStore-${revision}/tooling/native" \
+        "ProsperoStore-${revision}/runtime/libc.prx.sha256" \
+        "ProsperoStore-${revision}/LICENSE" \
     && mv /tmp/ps5-native/tooling/native /opt/ps5-native \
     && cp /tmp/ps5-native/LICENSE /opt/ps5-native/ \
     && cd /opt/ps5-native \
@@ -22,7 +28,7 @@ RUN git init -q /tmp/ps5-native \
     && /tmp/libc-builder runtime/api-surface.txt runtime/imports.txt /tmp/libc.raw.elf \
     && ./ps5-native-tool self --sign --in /tmp/libc.raw.elf --out libc.prx \
     && awk '{print $1 " libc.prx"}' /tmp/ps5-native/runtime/libc.prx.sha256 | sha256sum -c - \
-    && rm -rf /tmp/ps5-native /tmp/libc-builder /tmp/libc.raw.elf \
+    && rm -rf /tmp/ps5-native /tmp/ps5-native.tar.gz /tmp/libc-builder /tmp/libc.raw.elf \
     && test -x /opt/ps5-native/ps5-native-tool \
     && test -s /opt/ps5-native/libc.prx \
     && test -f /opt/ps5-native/app_crt.cpp \

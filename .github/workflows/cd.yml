@@ -255,11 +255,20 @@ jobs:
                       zf.write(path, os.path.relpath(path, 'dist'))
           print('wrote', zname)
           "
+      - name: Package Switch libretro core
+        working-directory: build-switch/libretro
+        run: |
+          test -s cores/hamoopi_libretro.a
+          cmake -E tar cf "../../HAMOOPI-libretro-switch-$CMAKE_BUILD_TYPE.zip" --format=zip cores info system LICENSE
+
       - name: Upload artifact zip
         uses: actions/upload-artifact@v6
         with:
           name: HAMOOPI-switch-${{ env.CMAKE_BUILD_TYPE }}
-          path: HAMOOPI-switch-${{ env.CMAKE_BUILD_TYPE }}.zip
+          path: |
+            HAMOOPI-switch-${{ env.CMAKE_BUILD_TYPE }}.zip
+            HAMOOPI-libretro-switch-${{ env.CMAKE_BUILD_TYPE }}.zip
+          if-no-files-found: error
           retention-days: 30
 
   build-genesis:
@@ -345,11 +354,19 @@ jobs:
       - name: Build and package PS4 PKG
         run: make -C platforms/ps4 compile JOBS=2
 
+      - name: Package PS4 libretro core
+        working-directory: build-ps4/libretro
+        run: |
+          test -s cores/hamoopi_libretro.a
+          cmake -E tar cf ../../HAMOOPI-libretro-ps4-Release.zip --format=zip cores info system LICENSE
+
       - name: Upload artifact zip
         uses: actions/upload-artifact@v6
         with:
           name: HAMOOPI-ps4-Release
-          path: platforms/ps4/out/HAMOOPI-ps4-Release.zip
+          path: |
+            platforms/ps4/out/HAMOOPI-ps4-Release.zip
+            HAMOOPI-libretro-ps4-Release.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -362,14 +379,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Build and package PS5 ELF
+      - name: Build and package PS5 title and libretro core
         run: make -C platforms/ps5 compile JOBS=2
 
       - name: Upload artifact zip
         uses: actions/upload-artifact@v6
         with:
           name: HAMOOPI-ps5-Release
-          path: platforms/ps5/out/HAMOOPI-ps5-Release.zip
+          path: |
+            platforms/ps5/out/HAMOOPI-ps5-Release.zip
+            platforms/ps5/out/HAMOOPI-libretro-ps5-Release.zip
           if-no-files-found: error
           retention-days: 30
 
