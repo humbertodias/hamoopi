@@ -18,7 +18,7 @@ if(NINTENDO_SWITCH OR HAMOOPI_PS4 OR HAMOOPI_PS5 OR HAMOOPI_LIBRETRO_STATIC)
     set(merge_script "${CMAKE_CURRENT_SOURCE_DIR}/MergeArchives.cmake")
     add_custom_command(
         OUTPUT "${core_file}"
-        COMMAND "${CMAKE_COMMAND}" "-DARCHIVER=${CMAKE_AR}" "-DOUTPUT=${core_file}" "-DAPPLE=${APPLE}"
+        COMMAND "${CMAKE_COMMAND}" "-DARCHIVER=${CMAKE_AR}" "-DOUTPUT=${core_file}" "-DARCHIVE_TARGET_APPLE=$<BOOL:${APPLE}>"
             "-DARCHIVES=${core_archives}" -P "${merge_script}"
         DEPENDS ${core_archives} "${merge_script}"
         COMMENT "Bundling the static Hamoopi libretro core"

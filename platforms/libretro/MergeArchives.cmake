@@ -1,4 +1,5 @@
-if(APPLE)
+# In script mode, APPLE describes the host. The caller supplies the target flag.
+if(ARCHIVE_TARGET_APPLE)
     if(CMAKE_HOST_APPLE)
         set(archive_libtool /usr/bin/libtool)
     else()
