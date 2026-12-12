@@ -1,3 +1,17 @@
+if(APPLE)
+    if(CMAKE_HOST_APPLE)
+        set(archive_libtool /usr/bin/libtool)
+    else()
+        find_program(archive_libtool NAMES llvm-libtool-darwin REQUIRED)
+    endif()
+    execute_process(COMMAND "${archive_libtool}" -static -o "${OUTPUT}" ${ARCHIVES}
+        RESULT_VARIABLE result)
+    if(NOT result STREQUAL "0")
+        message(FATAL_ERROR "Could not bundle the libretro archive: ${result}")
+    endif()
+    return()
+endif()
+
 set(work "${OUTPUT}.work")
 file(MAKE_DIRECTORY "${work}")
 file(REMOVE "${work}/core.a")
